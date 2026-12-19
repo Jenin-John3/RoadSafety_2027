@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0d151b" />
+    <meta
+      name="description"
+      content="Heisenet's offline NH 181 curve approach simulator. Explore entry speed, response distance and warning timing."
+    />
+    <title>CURVEWISE · NH 181 approach simulator</title>
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="stylesheet" href="src/style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#approach" aria-label="Curvewise home"
+        ><img src="assets/mark.svg" alt="" />CURVE<span>WISE</span></a
+      >
+      <nav aria-label="Workspace">
+        <a href="#approach" data-tab="approach"><i data-icon="route"></i>Approach</a>
+        <a href="#compare" data-tab="compare"><i data-icon="chart"></i>Compare alerts</a>
+        <a href="#corridor" data-tab="corridor"><i data-icon="layers"></i>Corridor</a>
+      </nav>
+      <div class="tools">
+        <span class="sim"><b></b>Simulation</span
+        ><button class="icon" id="info" title="About Curvewise" aria-label="About Curvewise">
+          <i data-icon="info"></i>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="map" aria-label="Road geometry">
+        <canvas
+          id="map"
+          aria-label="Interactive topographic map of NH 181. Drag to pan, scroll to zoom or use the map controls."
+        ></canvas>
+        <canvas
+          id="driver"
+          aria-label="Simulated approach to the selected bend in the left lane"
+          hidden
+        ></canvas>
+        <div class="glass" id="hud" hidden>
+          <div class="hud-turn">
+            <div id="hudArrow"></div>
+            <strong id="hudDist"></strong>
+          </div>
+          <div><small>Advisory</small><b id="hudTarget"></b> km/h</div>
+          <div><small>Current</small><b id="hudSpeed"></b> km/h</div>
+          <strong id="hudStatus"></strong>
+        </div>
+        <div class="map-head">
+          <button id="choose" class="glass">
+            <span class="place"
+              ><small><strong>NH 181</strong><span>Tamil Nadu, India</span></small
+              ><span id="place">Kallar hairpin</span></span
+            >
+            <i data-icon="down"></i>
+          </button>
+          <div class="views">
+            <button class="glass" id="driverBtn" aria-pressed="false">
+              <i data-icon="wheel"></i><span>Driver view</span>
+            </button>
+            <button class="glass" id="signBtn" aria-pressed="false">
+              <i data-icon="sign"></i>Roadside sign
+            </button>
+          </div>
+        </div>
+        <div class="map-tools">
+          <div title="North up" id="north" class="glass">
+            <span>N</span
+            ><svg viewBox="0 0 24 24">
+              <path d="M12 1 21 22 12 17 3 22Z" fill="currentColor" />
+              <path d="M12 1 12 17 3 22Z" fill="#709195" />
+            </svg>
+          </div>
+          <div class="glass zoom">
+            <button id="in" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button
+            ><button id="out" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
+          </div>
+          <button class="glass" id="fit" title="Fit view" aria-label="Fit view">
+            <i data-icon="focus"></i>
+          </button>
+        </div>
+        <div id="sign" hidden>
+          <div class="led">
+            <div id="signArrow"></div>
+            <div><b id="signNumber"></b><span id="signUnit">km/h</span></div>
+            <strong id="signLine"></strong>
+          </div>
+          <div class="pole"></div>
+        </div>
+        <div id="scale"></div>
+        <div class="map-foot">
+          <span id="attribution"
+            ><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+              >© OpenStreetMap contributors</a
+            >
+            ·
+            <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener"
+              >Terrain by Mapzen</a
+            ></span
+          ><span id="mapReadout"></span>
+        </div>
+        <section id="player" class="glass">
+          <div class="play-head">
+            <div class="play-name"><span id="phase"></span><span id="clock"></span></div>
+            <div class="play-tools">
+              <select id="policy" aria-label="Replay policy">
+                <option value="adaptive">Dynamic alert</option>
+                <option value="fixed">Fixed at 100 m</option>
+                <option value="hold">Hold speed</option>
+              </select>
+              <button id="rate" title="Change playback speed">1×</button>
+              <button
+                id="audio"
+                title="Turn on alert sound"
+                aria-pressed="false"
+                aria-label="Turn on alert sound"
+              >
+                <i data-icon="muted"></i>
+              </button>
+            </div>
+          </div>
+          <div class="play-row">
+            <button id="play" title="Play approach" aria-label="Play approach">
+              <i data-icon="play"></i>
+            </button>
+            <button id="reset" title="Restart replay" aria-label="Restart replay">
+              <i data-icon="reset"></i>
+            </button>
+            <input
+              id="scrub"
+              type="range"
+              aria-label="Replay position"
+              min="0"
+              max="1000"
+              step="1"
+              value="0"
+            />
+            <span class="end"><i data-icon="flag"></i>Entry</span>
+          </div>
+        </section>
+        <section id="plot" class="glass" hidden></section>
+        <section class="glass" id="mapKey" hidden>
+          <b>Map screening</b><span><em class="rose"></em>Under 30 m radius</span
+          ><span><em class="mint"></em>30 m or more</span><span><em class="grey"></em>Review geometry</span>
+        </section>
+      </section>
+      <aside>
+        <section id="approach">
+          <div class="section-title">
+            <h1>Entry forecast</h1>
+            <button class="link" id="math"><i data-icon="calc"></i>Calculation</button>
+          </div>
+          <div class="speeds">
+            <div><span>Current speed</span><b id="speedNow">70</b><small>km/h</small></div>
+            <i data-icon="arrow"></i>
+            <div><span>Curve advisory</span><b id="advisory">15</b><small>km/h</small></div>
+          </div>
+          <div class="alert" id="alert" role="status">
+            <i id="alertIcon"></i>
+            <div>
+              <h2 id="status"></h2>
+              <p id="detail"></p>
+            </div>
+          </div>
+          <div class="budget">
+            <div class="between"><span>Distance to curve</span><strong id="available"></strong></div>
+            <div class="track"><div id="availableBar"></div></div>
+            <div class="between"><span>Distance needed</span><strong id="needed"></strong></div>
+            <div class="track">
+              <div id="responseBar"></div>
+              <div id="brakeBar"></div>
+            </div>
+            <div class="legend">
+              <span><em class="yellow"></em>Response <b id="response"></b></span
+              ><span><em class="blue"></em>Braking <b id="braking"></b></span>
+            </div>
+          </div>
+        </section>
+        <section id="compare" hidden></section>
+        <section id="scenario">
+          <div class="section-title">
+            <h2>Scenario</h2>
+            <button id="defaults" class="link"><i data-icon="reset"></i>Reset</button>
+          </div>
+          <div class="slider">
+            <label for="speed">Approach speed</label><output for="speed" id="speedValue"></output
+            ><input id="speed" type="range" min="5" max="120" value="70" />
+          </div>
+          <div class="slider" id="distanceControl">
+            <label for="distance">Starting distance</label><output id="distanceValue" for="distance"></output
+            ><input id="distance" type="range" min="1" max="500" value="100" />
+          </div>
+          <fieldset class="surface">
+            <legend>Road surface</legend>
+            <button class="link" id="cameraBtn"><i data-icon="camera"></i>Camera trial</button>
+            <div class="segment">
+              <button data-surface="dry"><i data-icon="sun"></i>Dry</button
+              ><button data-surface="wet"><i data-icon="rain"></i>Wet</button
+              ><button data-surface="poor"><i data-icon="slip"></i>Low grip</button>
+            </div>
+          </fieldset>
+          <button id="tune" class="outline">
+            <i data-icon="sliders"></i><span id="tuneLabel">Model inputs</span><i data-icon="next"></i>
+          </button>
+        </section>
+        <section id="corridor" hidden></section>
+        <footer>Team Heisenet <span>Research prototype · For simulation only</span></footer>
+      </aside>
+    </main>
+    <dialog id="dialog" aria-labelledby="dialogTitle">
+      <div class="modal-head">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" class="icon" aria-label="Close"><i data-icon="close"></i></button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <noscript>Enable JavaScript for the offline simulator.</noscript>
+    <script src="data/nh181.js"></script>
+    <script src="data/context.js"></script>
+    <script src="data/terrain.js"></script>
+    <script src="data/camera.js"></script>
+    <script src="src/vision.js"></script>
+    <script src="src/geometry.js"></script>
+    <script src="src/model.js"></script>
+    <script src="src/evaluation.js"></script>
+    <script src="src/trace.js"></script>
+    <script src="src/survey.js"></script>
+    <script src="src/map.js"></script>
+    <script src="src/driver.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>
