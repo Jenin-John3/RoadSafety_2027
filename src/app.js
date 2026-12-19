@@ -222,9 +222,11 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
+  let dialogHash = '';
   function modal(title, html) {
     pause();
     stopVideo();
+    dialogHash = location.hash;
     $('dialog').classList.remove('cinema');
     setText('dialogTitle', title);
     $('dialogBody').innerHTML = html;
@@ -243,7 +245,8 @@
   $('dialog').addEventListener('close', () => {
     if ($('dialog').open) return;
     stopVideo();
-    if (Object.hasOwn(deepLinks, location.hash.slice(1))) {
+    // A queued close event may arrive after the user has followed a new link.
+    if (location.hash === dialogHash && Object.hasOwn(deepLinks, dialogHash.slice(1))) {
       history.replaceState(null, '', '#' + mode);
     }
   });
