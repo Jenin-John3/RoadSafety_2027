@@ -20,7 +20,7 @@ India recorded 56,797 crashes and 20,703 deaths on roads classified as curved in
 
 A road engineer or fleet trainer can replay a single approach, compare two alert policies under the same driver assumptions, and flag bends that require earlier speed management. The driver display, sound and roadside sign are simulations.
 
-Dynamic speed feedback signs have already been studied. [FHWA national demonstration](https://www.fhwa.dot.gov/publications/research/safety/14020/001.cfm) CURVEWISE joins an entry-speed estimate to a separate calculation of whether the vehicle can reach it. It shows the distance shortfall, the projected entry speed and whether the previous bend leaves room to act.
+The [FHWA national demonstration](https://rosap.ntl.bts.gov/view/dot/36546/dot_36546_DS1.pdf#page=15) studied dynamic speed feedback signs on curves. CURVEWISE pairs an entry-speed estimate with a separate calculation of whether the vehicle can reach it. It shows the distance shortfall, the projected entry speed and whether the previous bend leaves room to act.
 
 ## 3. How it works
 
@@ -63,13 +63,13 @@ These are independent, editable scenario inputs. Neither comes from measured tyr
 
 The model treats grade and bank as small angles. It withholds numbers for stale speed, weak geometry, non-positive lateral support, or net deceleration below 0.5 m/s². It omits brake fade, load transfer, simultaneous turning and braking, traffic and driver variability beyond the chosen cases.
 
-Engineering background includes [NPTEL on response time](https://archive.nptel.ac.in/content/storage2/courses/105101087/13-Ltexhtml/p3/p.html), [NPTEL on stopping distance and grade](https://archive.nptel.ac.in/content/storage2/courses/105101087/13-Ltexhtml/p4/p.html) and [FHWA on horizontal curves and speed](https://highways.dot.gov/safety/speed-management/speed-concepts-informational-guide/chapter-4-engineering-and-technical). The parameter choices and test thresholds are prototype assumptions.
+Engineering background includes [NPTEL on response time](https://archive.nptel.ac.in/content/storage2/courses/105101087/13-Ltexhtml/p3/p.html), [NPTEL on stopping distance and grade](https://archive.nptel.ac.in/content/storage2/courses/105101087/13-Ltexhtml/p4/p.html) and [FHWA on horizontal curves and speed](https://rosap.ntl.bts.gov/view/dot/49240/dot_49240_DS1.pdf#page=23). The parameter choices and test thresholds are prototype assumptions.
 
 </details>
 
 ## 4. Setup and run
 
-1. Download the [complete project ZIP](https://github.com/Jenin-John3/RoadSafety_2027/archive/refs/tags/v1.0.0.zip) and extract it. Keep the folders together.
+1. Download the [complete project ZIP](https://github.com/Jenin-John3/RoadSafety_2027/archive/refs/heads/main.zip) and extract it. Keep the folders together.
 2. Open **`index.html`** in an up-to-date desktop Chrome or Edge browser. No installation, server, account, API key or connection is required. Driver view uses WebGL 2. The map and calculations work without it.
 3. Select **Play** on the opening approach. Open [Calculation](https://jenin-john3.github.io/RoadSafety_2027/#calculation) to check the two distance components. Reset and open [Compare alerts](https://jenin-john3.github.io/RoadSafety_2027/#compare). The comparison starts 500 m upstream on C06 so both warning points can be observed.
 4. Try **Roadside sign** and **Low grip**. Under **Model inputs**, simulate a stale speed feed. The numeric advisory disappears. Reset the scenario to restore it.
