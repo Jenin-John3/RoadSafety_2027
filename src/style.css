@@ -814,6 +814,23 @@ dialog::backdrop {
   background: #03090fb8;
   backdrop-filter: blur(4px);
 }
+dialog.cinema {
+  width: min(94vw, 1120px, max(540px, calc(160dvh - 370px)));
+}
+#walkthrough {
+  display: block;
+  width: 100%;
+  background: #070c10;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 12px;
+}
+.resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 21px;
+  font-weight: 700;
+  margin-top: 10px;
+}
 .modal-head {
   padding: 19px 24px;
   border-bottom: 1px solid var(--border);

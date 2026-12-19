@@ -2,7 +2,7 @@
 
 **Can a vehicle reach the curve advisory before the bend starts?**
 
-[Open the simulator](https://jenin-john3.github.io/RoadSafety_2027/) · [Watch the demo](https://github.com/Jenin-John3/RoadSafety_2027/releases/download/v1.0.0/CURVEWISE-Demo.mp4) · [Submission files](https://github.com/Jenin-John3/RoadSafety_2027/releases/tag/v1.0.0)
+[Open the simulator](https://jenin-john3.github.io/RoadSafety_2027/) · [Watch the demo](https://jenin-john3.github.io/RoadSafety_2027/#demo) · [Submission files](https://github.com/Jenin-John3/RoadSafety_2027/releases/tag/v1.0.0)
 
 Team Heisenet · Road Safety Hackathon 2027 · Theme 1
 
@@ -71,9 +71,9 @@ Engineering background includes [NPTEL on response time](https://archive.nptel.a
 
 1. Download the [complete project ZIP](https://github.com/Jenin-John3/RoadSafety_2027/archive/refs/tags/v1.0.0.zip) and extract it. Keep the folders together.
 2. Open **`index.html`** in an up-to-date desktop Chrome or Edge browser. No installation, server, account, API key or connection is required. Driver view uses WebGL 2. The map and calculations work without it.
-3. Select **Play** on the opening approach. Open **Calculation** to check the two distance components. Reset and open **Compare alerts**. The comparison starts 500 m upstream on C06 so both warning points can be observed.
+3. Select **Play** on the opening approach. Open [Calculation](https://jenin-john3.github.io/RoadSafety_2027/#calculation) to check the two distance components. Reset and open [Compare alerts](https://jenin-john3.github.io/RoadSafety_2027/#compare). The comparison starts 500 m upstream on C06 so both warning points can be observed.
 4. Try **Roadside sign** and **Low grip**. Under **Model inputs**, simulate a stale speed feed. The numeric advisory disappears. Reset the scenario to restore it.
-5. Open **Corridor**. Use **Benchmark** for the paired trials, **Approach audit** for the previous-bend constraint, **GPS trace** for a synthetic run, or **screen another road** for an external centreline. Each can export results.
+5. Open **Corridor**. Use [Benchmark](https://jenin-john3.github.io/RoadSafety_2027/#benchmark) for the paired trials, [Approach audit](https://jenin-john3.github.io/RoadSafety_2027/#audit) for the previous-bend constraint, [GPS trace](https://jenin-john3.github.io/RoadSafety_2027/#trace) for a synthetic run, or [screen another road](https://jenin-john3.github.io/RoadSafety_2027/#survey) for an external centreline. Each can export results.
 
 <details>
 <summary>Optional developer checks and camera retraining</summary>
@@ -166,7 +166,7 @@ The provisional four-week cash budget is ₹25,000 for survey and engineering re
 
 [Run CURVEWISE](https://jenin-john3.github.io/RoadSafety_2027/) · [Demo video](https://github.com/Jenin-John3/RoadSafety_2027/releases/download/v1.0.0/CURVEWISE-Demo.mp4) · [Pitch deck](https://github.com/Jenin-John3/RoadSafety_2027/releases/download/v1.0.0/CURVEWISE-Pitch.pdf) · [Idea brief](https://github.com/Jenin-John3/RoadSafety_2027/releases/download/v1.0.0/CURVEWISE-Idea.pdf)
 
-The recording shows the running application with synthetic narration and captions. All vehicle runs are simulated on mapped geometry.
+The recording shows the running application with synthetic narration and captions. All vehicle runs are simulated on mapped geometry. The [online player](https://jenin-john3.github.io/RoadSafety_2027/#demo) streams the MP4 from this release only when opened. The simulator itself works offline.
 
 ## 8. Team Heisenet
 

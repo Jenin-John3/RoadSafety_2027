@@ -41,6 +41,9 @@
     '"/></svg>';
   document.querySelectorAll('[data-icon]').forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
   const road = Geometry.build(NH181);
+  const repository = 'https://github.com/Jenin-John3/RoadSafety_2027';
+  const release = repository + '/releases/download/v1.0.0/CURVEWISE-';
+  const site = 'https://jenin-john3.github.io/RoadSafety_2027/';
   const map = createMap($('map'), road, CONTEXT, TERRAIN, selectCurve);
   const names = {
     C02: 'Foothill bend',
@@ -172,12 +175,29 @@
   }
   function modal(title, html) {
     pause();
+    stopVideo();
+    $('dialog').classList.remove('cinema');
     setText('dialogTitle', title);
     $('dialogBody').innerHTML = html;
     $('dialog').showModal();
     $('dialog').scrollTop = 0;
   }
   $('close').onclick = () => $('dialog').close();
+  function stopVideo() {
+    const player = $('walkthrough');
+    if (player && player.hasAttribute('src')) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+  }
+  $('dialog').addEventListener('close', () => {
+    if ($('dialog').open) return;
+    stopVideo();
+    if (Object.hasOwn(deepLinks, location.hash.slice(1))) {
+      history.replaceState(null, '', '#' + mode);
+    }
+  });
   $('dialog').onclick = (e) => {
     if (
       e.target === $('dialog') &&
@@ -627,6 +647,13 @@
     modal(
       'About CURVEWISE',
       '<h3>Can the vehicle slow down in time?</h3><p>Team Heisenet built this offline research simulator for safer speeds on rural roads and highways. A negative distance margin means the model cannot reach the target at the assumed rate. It does not predict a crash.</p>' +
+        '<p class="resources"><a href="' +
+        site +
+        '#demo" target="_blank" rel="noopener">Watch demo</a><a href="' +
+        release +
+        'Pitch.pdf" target="_blank" rel="noopener">Pitch PDF</a><a href="' +
+        repository +
+        '" target="_blank" rel="noopener">Source code</a></p>' +
         '<h3>How to explore</h3><p>Play the approach, change the starting speed or distance, then compare dynamic timing with a hypothetical fixed 100 m alert. The corridor view lets you inspect candidate bends and analyse a recorded trace locally.</p>' +
         '<h3>What the map represents</h3><p>The NH 181 centreline and context come from <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a> under ODbL 1.0. <a href="https://registry.opendata.aws/terrain-tiles/" rel="noopener" target="_blank">Mapzen terrain</a> is for orientation. The approach ends at the estimated start of one bend. Chainage is relative to this extract.</p>' +
         '<h3>Simulation only</h3><p>Example speeds include deliberate overspeed tests. Road conditions and vehicle response are hypothetical. Use official signs and road authority guidance. This prototype has no vehicle connection or brake control.</p>' +
@@ -1374,9 +1401,49 @@
     if (mode === 'compare') renderCompare();
     if (mode === 'corridor') renderCorridor();
   }
+  // Direct links from the pitch land on the same controls a reviewer can open
+  // manually. Only an explicit demo request loads media from the release.
+  function showDemo() {
+    const file = release + 'Demo.mp4';
+    modal(
+      'CURVEWISE demo',
+      '<video id="walkthrough" controls playsinline preload="metadata" aria-label="Narrated CURVEWISE simulator walkthrough with open captions" src="' +
+        file +
+        '"></video>' +
+        '<p>Team Heisenet · Recorded simulation with captions and synthetic narration.</p>' +
+        '<p class="resources"><a href="' +
+        file +
+        '">Download MP4</a><a href="' +
+        release +
+        'Pitch.pdf">Pitch PDF</a><a href="' +
+        repository +
+        '">Source code</a></p>' +
+        '<button id="explore" class="primary">Try the simulator</button>',
+    );
+    $('dialog').classList.add('cinema');
+    $('explore').onclick = () => $('dialog').close();
+  }
+  const deepLinks = {
+    calculation: ['approach', () => $('math').click()],
+    camera: [
+      'approach',
+      () => {
+        $('cameraBtn').click();
+        document.querySelector('[data-sample="2"]').click();
+      },
+    ],
+    benchmark: ['corridor', showEvaluation],
+    audit: ['corridor', showAudit],
+    trace: ['corridor', showTrace],
+    survey: ['corridor', showSurvey],
+    demo: ['approach', showDemo],
+  };
   function navigate() {
     const tabs = ['approach', 'compare', 'corridor'];
-    mode = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'approach';
+    const hash = location.hash.slice(1);
+    const panel = Object.hasOwn(deepLinks, hash) ? deepLinks[hash] : null;
+    if ($('dialog').open) $('dialog').close();
+    mode = panel ? panel[0] : tabs.includes(hash) ? hash : 'approach';
     if (mode !== 'approach' && driver) switchView(false);
     $('driverBtn').hidden = mode !== 'approach';
     document.querySelectorAll('[data-tab]').forEach((a) => {
@@ -1397,6 +1464,7 @@
     refresh(true);
     document.querySelector('aside').scrollTop = 0;
     window.scrollTo(0, 0);
+    if (panel) panel[1]();
   }
   window.addEventListener('hashchange', navigate);
   window.addEventListener('resize', () => {
