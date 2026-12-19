@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Geo = require('../src/geometry');
 const M = require('../src/model');
+const Hardware = require('../src/hardware');
 const Trace = require('../src/trace');
 const Survey = require('../src/survey');
 const Vision = require('../src/vision');
@@ -433,4 +434,80 @@ test('camera experiment uses distinct folds and cannot supply grip to the model'
   assert.deepEqual(before, assess());
   assert.throws(() => Vision.features([]));
   assert.throws(() => Vision.score([NaN], camera.all));
+});
+
+test('the simulated GPS sends map positions every 200 ms and samples alert transitions', () => {
+  const cfg = { ...control, distance: 200 };
+  const run = M.replay(bend, cfg);
+  const before = Hardware.packet(bend, cfg, run, 0.59);
+  near(before.stamp, 0.4);
+  near(bend.start - before.position, run.at(0.4).distance);
+  assert.equal(Hardware.read(bend, cfg, before, 0.59, run).warning, false);
+  const arrival = Hardware.packet(bend, cfg, run, run.coast);
+  near(arrival.stamp, run.coast);
+  near(arrival.speed, 70);
+  near(bend.start - arrival.position, 187.6813271605);
+  const advice = Hardware.read(bend, cfg, arrival, run.coast, run);
+  assert.equal(advice.display, 15);
+  assert.equal(advice.buzzer, true);
+  near(advice.required, 138.792438272);
+});
+
+test('invalid, expired or disconnected GPS clears both number and buzzer, including after a valid warning', () => {
+  const run = M.replay(bend, control);
+  const signal = Hardware.packet(bend, control, run, 0);
+  assert.equal(Hardware.read(bend, control, signal, 0, run).buzzer, true);
+  for (const reading of [
+    null,
+    {},
+    { ...signal, stamp: 0.1 },
+    { ...signal, position: -1 },
+    { ...signal, position: bend.start + 1 },
+    { ...signal, speed: NaN },
+    { ...signal, speed: 181 },
+    { ...signal, stamp: -2 },
+  ]) {
+    const off = Hardware.read(bend, control, reading, 0, run);
+    assert.equal(off.display, null);
+    assert.equal(off.buzzer, false);
+    assert.equal(off.connected, false);
+  }
+  assert.equal(Hardware.read(bend, control, signal, Hardware.expiry + 0.01, run).display, null);
+  const lost = { ...control, stale: true };
+  assert.equal(Hardware.packet(bend, lost, run, 0.2), null);
+  assert.equal(Hardware.read(bend, lost, signal, 0.2, run).warning, false);
+  assert.equal(Hardware.read(bend, control, signal, 0.2, run).display, 15);
+});
+
+test('the controller respects fixed, early and no-warning policies, and clears the warning at target', () => {
+  const cfg = { ...control, distance: 200 };
+  for (const policy of ['adaptive', 'fixed', 'hold']) {
+    const run = M.replay(bend, cfg, policy);
+    const read = (t) => Hardware.read(bend, cfg, Hardware.packet(bend, cfg, run, t), t, run);
+    assert.equal(read(0).buzzer, false);
+    assert.equal(read(run.coast).buzzer, policy !== 'hold');
+    assert.equal(read(run.coast + 0.38).buzzer, false);
+    assert.equal(read(run.coast + 3.4).warning, policy !== 'hold');
+    assert.equal(read(run.duration).buzzer, false);
+    near(read(run.duration).speed, run.entry);
+    if (policy === 'adaptive') {
+      const atTarget = read(run.coast + run.delay + run.braking);
+      assert.equal(atTarget.warning, false);
+      near(atTarget.distance, 48.888888889);
+    }
+  }
+});
+
+test('valid GPS cannot override a rejected bend or model boundary', () => {
+  const sample = Hardware.packet(bend, control, null, 0);
+  for (const [c, config] of [
+    [{ ...bend, weak: true }, control],
+    [bend, { ...control, brake: 1, grade: -8 }],
+  ]) {
+    const rejected = Hardware.read(c, config, sample, 0, null);
+    assert.equal(rejected.connected, true);
+    assert.equal(rejected.display, null);
+    assert.equal(rejected.warning, false);
+    assert.equal(rejected.buzzer, false);
+  }
 });

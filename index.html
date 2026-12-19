@@ -18,9 +18,10 @@
         ><img src="assets/mark.svg" alt="" />CURVE<span>WISE</span></a
       >
       <nav aria-label="Workspace">
-        <a href="#approach" data-tab="approach"><i data-icon="route"></i>Approach</a>
-        <a href="#compare" data-tab="compare"><i data-icon="chart"></i>Compare alerts</a>
-        <a href="#corridor" data-tab="corridor"><i data-icon="layers"></i>Corridor</a>
+        <a href="#approach" data-tab="approach"><i data-icon="route"></i>Drive</a>
+        <a href="#hardware" data-tab="hardware"><i data-icon="chip"></i>Hardware</a>
+        <a href="#compare" data-tab="compare"><i data-icon="chart"></i>Compare</a>
+        <a href="#corridor" data-tab="corridor"><i data-icon="layers"></i>Road review</a>
       </nav>
       <div class="tools">
         <span class="sim"><b></b>Simulation</span
@@ -36,18 +37,14 @@
           id="map"
           aria-label="Interactive topographic map of NH 181. Drag to pan, scroll to zoom or use the map controls."
         ></canvas>
-        <canvas
-          id="driver"
-          aria-label="Simulated approach to the selected bend in the left lane"
-          hidden
-        ></canvas>
+        <canvas id="driver" aria-label="3D replay on a simulated road, driving on the left" hidden></canvas>
         <div class="glass" id="hud" hidden>
           <div class="hud-turn">
             <div id="hudArrow"></div>
             <strong id="hudDist"></strong>
           </div>
-          <div><small>Advisory</small><b id="hudTarget"></b> km/h</div>
-          <div><small>Current</small><b id="hudSpeed"></b> km/h</div>
+          <div><small>Speed</small><b id="hudSpeed"></b> km/h</div>
+          <div><small>Target</small><b id="hudTarget"></b> km/h</div>
           <strong id="hudStatus"></strong>
         </div>
         <div class="map-head">
@@ -58,15 +55,14 @@
             >
             <i data-icon="down"></i>
           </button>
-          <div class="views">
-            <button class="glass" id="driverBtn" aria-pressed="false">
-              <i data-icon="wheel"></i><span>Driver view</span>
-            </button>
-            <button class="glass" id="signBtn" aria-pressed="false">
-              <i data-icon="sign"></i>Roadside sign
-            </button>
+          <div class="views glass" role="group" aria-label="Camera">
+            <button data-view="chase" title="Follow the vehicle in 3D">3D follow</button>
+            <button data-view="above" title="Look down at the road">Above</button>
+            <button data-view="driver" title="View from the driver’s seat">Driver</button>
+            <button data-view="map" title="See this bend on a map">Map</button>
           </div>
         </div>
+        <button class="glass" id="followTurn" hidden><i data-icon="play"></i>See the turn</button>
         <div class="map-tools">
           <div title="North up" id="north" class="glass">
             <span>N</span
@@ -83,14 +79,26 @@
             <i data-icon="focus"></i>
           </button>
         </div>
-        <div id="sign" hidden>
-          <div class="led">
-            <div id="signArrow"></div>
-            <div><b id="signNumber"></b><span id="signUnit">km/h</span></div>
-            <strong id="signLine"></strong>
+        <section id="hardware" aria-label="Hardware simulation" hidden>
+          <div class="bench-title">
+            <div>
+              <h1>Hardware simulation</h1>
+              <span id="hwLabel"></span>
+            </div>
+            <button id="connection" class="outline" aria-pressed="true">Disconnect GPS</button>
           </div>
-          <div class="pole"></div>
-        </div>
+          <div class="devices">
+            <canvas
+              id="electronics"
+              role="img"
+              aria-label="Simulated GPS, controller, LED display and buzzer"
+            ></canvas>
+          </div>
+          <div class="bench-bottom">
+            <span id="hwMessage" role="status"></span>
+            <button class="link" id="hwAbout"><i data-icon="info"></i>How it works</button>
+          </div>
+        </section>
         <div id="scale"></div>
         <div class="map-foot">
           <span id="attribution"
@@ -105,12 +113,14 @@
         </div>
         <section id="player" class="glass">
           <div class="play-head">
-            <div class="play-name"><span id="phase"></span><span id="clock"></span></div>
+            <div class="play-name">
+              <span id="phase"></span><span id="clock"></span><span id="travelled"></span>
+            </div>
             <div class="play-tools">
               <select id="policy" aria-label="Replay policy">
-                <option value="adaptive">Dynamic alert</option>
-                <option value="fixed">Fixed at 100 m</option>
-                <option value="hold">Hold speed</option>
+                <option value="adaptive">Early warning</option>
+                <option value="fixed">Warn at 100 m</option>
+                <option value="hold">Keep speed</option>
               </select>
               <button id="rate" title="Change playback speed">1×</button>
               <button
@@ -139,7 +149,7 @@
               step="1"
               value="0"
             />
-            <span class="end"><i data-icon="flag"></i>Entry</span>
+            <span class="end"><i data-icon="flag"></i>Bend</span>
           </div>
         </section>
         <section id="plot" class="glass" hidden></section>
@@ -151,13 +161,13 @@
       <aside>
         <section id="approach">
           <div class="section-title">
-            <h1>Entry forecast</h1>
-            <button class="link" id="math"><i data-icon="calc"></i>Calculation</button>
+            <h1>Can we slow down in time?</h1>
+            <button class="link" id="math"><i data-icon="calc"></i>See maths</button>
           </div>
           <div class="speeds">
-            <div><span>Current speed</span><b id="speedNow">70</b><small>km/h</small></div>
+            <div><span>Speed now</span><b id="speedNow">70</b><small>km/h</small></div>
             <i data-icon="arrow"></i>
-            <div><span>Curve advisory</span><b id="advisory">15</b><small>km/h</small></div>
+            <div><span>Target at bend</span><b id="advisory">15</b><small>km/h</small></div>
           </div>
           <div class="alert" id="alert" role="status">
             <i id="alertIcon"></i>
@@ -167,27 +177,30 @@
             </div>
           </div>
           <div class="budget">
-            <div class="between"><span>Distance to curve</span><strong id="available"></strong></div>
+            <div class="between"><span id="leftLabel">Road left</span><strong id="available"></strong></div>
             <div class="track"><div id="availableBar"></div></div>
-            <div class="between"><span>Distance needed</span><strong id="needed"></strong></div>
+            <div class="between"><span id="needLabel">Road needed</span><strong id="needed"></strong></div>
             <div class="track">
               <div id="responseBar"></div>
               <div id="brakeBar"></div>
             </div>
             <div class="legend">
-              <span><em class="yellow"></em>Response <b id="response"></b></span
-              ><span><em class="blue"></em>Braking <b id="braking"></b></span>
+              <span><em class="yellow"></em>To react <b id="response"></b></span
+              ><span><em class="blue"></em>To brake <b id="braking"></b></span>
             </div>
           </div>
+          <button class="outline" id="tryAgain">
+            <i data-icon="reset"></i><span id="tryText">Replay from 200 m</span><i data-icon="next"></i>
+          </button>
         </section>
         <section id="compare" hidden></section>
         <section id="scenario">
           <div class="section-title">
-            <h2>Scenario</h2>
+            <h2>Try it yourself</h2>
             <button id="defaults" class="link"><i data-icon="reset"></i>Reset</button>
           </div>
           <div class="slider">
-            <label for="speed">Approach speed</label><output for="speed" id="speedValue"></output
+            <label for="speed">Starting speed</label><output for="speed" id="speedValue"></output
             ><input id="speed" type="range" min="5" max="120" value="70" />
           </div>
           <div class="slider" id="distanceControl">
@@ -196,7 +209,7 @@
           </div>
           <fieldset class="surface">
             <legend>Road surface</legend>
-            <button class="link" id="cameraBtn"><i data-icon="camera"></i>Camera trial</button>
+            <button class="link" id="cameraBtn"><i data-icon="camera"></i>Test a photo</button>
             <div class="segment">
               <button data-surface="dry"><i data-icon="sun"></i>Dry</button
               ><button data-surface="wet"><i data-icon="rain"></i>Wet</button
@@ -231,6 +244,7 @@
     <script src="src/survey.js"></script>
     <script src="src/map.js"></script>
     <script src="src/driver.js"></script>
+    <script src="src/hardware.js"></script>
     <script src="src/app.js"></script>
   </body>
 </html>

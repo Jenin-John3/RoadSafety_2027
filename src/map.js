@@ -274,23 +274,13 @@ function createMap(canvas, road, data, terrain, pick) {
     if (left < 262 && top < 155) top = y + dy;
     if (top > h - 178 || top < 10) top = y - dy - 43;
     if (x < -20 || x > w + 20 || y < -20 || y > h + 20) return;
-    const sign = document.getElementById('sign');
-    const signBottom = sign.hidden
-      ? 0
-      : sign.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top;
     const controls = document.querySelector('.map-head').getBoundingClientRect();
     const overlay = document.getElementById(shown.mode === 'compare' ? 'plot' : 'player');
     const limit = overlay.hidden ? h - 34 : overlay.offsetTop - 12;
     if (top > y && top + 54 > limit && limit - y >= 80) top = limit - 54;
     const conflict =
-      (left < 222 && top < signBottom + 8) ||
-      (left < controls.width + 32 && top < controls.bottom - canvas.getBoundingClientRect().top + 8);
-    if (
-      (compact && shown.mode === 'compare') ||
-      conflict ||
-      top + 54 > limit ||
-      top < 0
-    ) {
+      left < controls.width + 32 && top < controls.bottom - canvas.getBoundingClientRect().top + 8;
+    if ((compact && shown.mode === 'compare') || conflict || top + 54 > limit || top < 0) {
       disk(g, x, y, 5, color, '#17262b', 2);
       return;
     }

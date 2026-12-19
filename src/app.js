@@ -3,8 +3,6 @@
   const $ = (id) => document.getElementById(id);
   const icons = {
     camera: 'M4 6h4l2-3h4l2 3h4q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
-    wheel:
-      'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 11l6-1 M21 11l-6-1 M11 15l-1 6 M13 15l1 6',
     route: 'M7 17a3 3 0 1 1-3-3h13a4 4 0 0 0 0-8h-3 M8 6a3 3 0 1 1 0 .01 M4 14v-1',
     chart: 'M3 3v18h18 M6 15l5-6 4 4 6-8 M6 19l5-4 4 2 6-5',
     layers: 'M12 3 2 8l10 5 10-5-10-5Z M2 12l10 5 10-5 M2 16l10 5 10-5',
@@ -15,7 +13,7 @@
     plus: 'M5 12h14 M12 5v14',
     minus: 'M5 12h14',
     focus: 'M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
-    sign: 'M2 4h20v12H2z M6 16v5 M18 16v5 M7 12v-2a2 2 0 0 1 2-2h4 M11 6l2 2-2 2 M17 8h1 M17 12h1',
+    chip: 'M5 5h14v14H5z M9 9h6v6H9z M9 2v3 M15 2v3 M9 19v3 M15 19v3 M2 9h3 M2 15h3 M19 9h3 M19 15h3',
     arrow: 'M3 12h17 M14 6l6 6-6 6',
     play: 'M7 4v16l13-8z',
     pause: 'M6 4h4v16H6z M14 4h4v16h-4z',
@@ -68,10 +66,10 @@
     unavailable: 'Unavailable',
   };
   const phases = {
-    coast: 'Coasting',
-    response: 'Responding',
-    brake: 'Slowing down',
-    entry: 'Curve entry',
+    coast: 'Driving',
+    response: 'Reacting',
+    brake: 'Braking',
+    entry: 'At the bend',
     target: 'At target',
   };
   let curve = road.curves[5],
@@ -90,38 +88,68 @@
     raf;
   let filter = 'all',
     query = '';
+
+  const roadView = document.querySelector('.map');
+  const bench = createBench($('electronics'));
   let scene = null,
-    driver = false;
-  function switchView(value) {
-    pause();
-    if (value && !scene) {
+    driver = false,
+    hardware = false,
+    view = 'chase',
+    post = 0,
+    preview = false;
+  const currentView = () => (mode === 'approach' && !hardware ? view : 'map');
+  function showView(value, explicit = false) {
+    if (value !== 'map' && !scene) {
       try {
         scene = driverScene($('driver'), road);
-      } catch (e) {
-        console.warn(e);
+      } catch (error) {
+        console.warn(error);
       }
       if (!scene) {
-        modal(
-          '3D view unavailable',
-          '<p>This device needs WebGL 2 to render the scene. The full replay and sign are available on the map.</p>',
-        );
-        return;
+        value = view = 'map';
+        if (explicit)
+          modal(
+            '3D view unavailable',
+            '<p>Enable WebGL 2 to view the 3D car. You can still try the replay on the map and test the simulated hardware.</p>',
+          );
       }
     }
-    driver = value;
-    document.querySelector('.map').classList.toggle('driving', value);
-    $('hud').hidden = $('driver').hidden = !value;
-    $('driverBtn').setAttribute('aria-pressed', String(value));
-    $('driverBtn').querySelector('span').textContent = value ? 'Map view' : 'Driver view';
-    $('driverBtn').querySelector('i').innerHTML = icon(value ? 'layers' : 'wheel');
-    paint();
+    driver = value !== 'map';
+    roadView.classList.toggle('driving', driver);
+    roadView.classList.toggle('testing', hardware);
+    $('hardware').hidden = !hardware;
+    $('driver').hidden = $('hud').hidden = !driver;
+    document.querySelector('.map-head').hidden = hardware;
+    document.querySelector('.views').hidden = mode !== 'approach';
+    for (const button of document.querySelectorAll('[data-view]'))
+      button.setAttribute('aria-pressed', String(button.dataset.view === value));
   }
-  $('driverBtn').onclick = () => switchView(!driver);
+  for (const button of document.querySelectorAll('[data-view]')) {
+    button.onclick = () => {
+      view = button.dataset.view;
+      if (view === 'map' && preview) endPreview();
+      showView(view, true);
+      paint(true);
+    };
+  }
+  $('driver').addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    scene = null;
+    if (driver) {
+      endPreview();
+      view = 'map';
+      showView(view);
+      paint(true);
+    }
+  });
   const turnPath = () =>
     curve.angle >= 135
       ? 'M8 39V17A13 13 0 0 1 34 17V34M26 26L34 35L42 26'
       : 'M9 39V20Q9 11 18 11H37M29 3L37 11L29 19';
-  function driverDisplay() {
+  let arrowCurve;
+  function updateArrow() {
+    if (arrowCurve === curve) return;
+    arrowCurve = curve;
     const turn = curve.direction === 'Left' ? -1 : 1;
     $('hudArrow').innerHTML =
       '<svg viewBox="-2 -2 48 48" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" style="transform:scaleX(' +
@@ -129,37 +157,58 @@
       ')"><path d="' +
       turnPath() +
       '"/></svg>';
-    setText('hudDist', Math.round(now.distance) + ' m');
+  }
+  function driveStatus() {
+    if (!result.ok) return 'No speed advice';
+    if (!playing && !t && result.state === 'short') return 'Too little road';
+    if (preview) return 'Turn preview';
+    if (now.phase === 'entry') return result.excess > 0.01 ? 'Above target' : 'At the bend';
+    if (replay?.policy === 'hold') return 'Holding speed';
+    if (now.phase === 'brake') return 'Braking';
+    if (now.phase === 'target' || !result.excess) return 'On target';
+    if (now.phase === 'response')
+      return replay.coast > 0 ? 'Warned at ' + Math.round(replay.trigger) + ' m' : 'Driver reacting';
+    return 'Bend ahead';
+  }
+  function driverDisplay() {
+    updateArrow();
+    setText('hudDist', preview ? 'Turn' : config.stale ? '—' : Math.round(now.distance) + ' m');
     setText('hudSpeed', config.stale ? '—' : Math.round(now.speed));
     setText('hudTarget', result.ok ? result.target : '—');
-    const status = !result.ok
-      ? 'Advisory unavailable'
-      : now.phase === 'entry'
-        ? 'Curve entry'
-        : result.state === 'short'
-          ? 'Insufficient distance'
-          : result.state === 'within'
-            ? 'Within advisory'
-            : now.phase === 'brake'
-              ? 'Slowing down'
-              : now.phase === 'response'
-                ? 'Speed alert'
-                : result.state === 'watch'
-                  ? 'Curve ahead'
-                  : 'Reduce speed';
-    setText('hudStatus', status);
+    setText('hudStatus', driveStatus());
     $('hud').style.setProperty(
       '--tone',
       'var(--' +
-        (result.state === 'short'
-          ? 'red'
-          : result.state === 'within' || result.state === 'watch'
-            ? 'mint'
-            : 'yellow') +
+        (!result.ok
+          ? 'dim'
+          : result.state === 'short'
+            ? 'red'
+            : result.state === 'within' || now.phase === 'coast'
+              ? 'mint'
+              : 'yellow') +
         ')',
     );
-    scene.show(curve, config, now, result);
+    const frame = preview ? { ...now, distance: (-post * now.speed) / 3.6, phase: 'turn' } : now;
+    scene.show(curve, config, frame, result, view);
   }
+  // A successful approach can be followed into the turn for illustration.
+  // This never extends the measured approach or alters the entry result.
+  const previewDuration = () => Math.min(12, ((curve.end - curve.start) * 3.6) / now.speed);
+  function endPreview() {
+    if (preview) pause();
+    preview = false;
+    post = 0;
+  }
+  $('followTurn').onclick = () => {
+    if (preview) {
+      endPreview();
+      paint();
+      return;
+    }
+    preview = true;
+    post = 0;
+    play();
+  };
   function slider(el) {
     el.style.setProperty('--pct', (100 * (el.value - el.min)) / Math.max(0.001, el.max - el.min) + '%');
   }
@@ -257,29 +306,49 @@
       location.hash = 'corridor';
     };
   };
-  $('signBtn').onclick = () => {
-    $('sign').hidden = !$('sign').hidden;
-    $('signBtn').setAttribute('aria-pressed', String(!$('sign').hidden));
-    map.draw();
+
+  $('connection').onclick = () => {
+    config.stale = !config.stale;
+    refresh(false);
   };
-  function sign() {
-    $('signArrow').innerHTML =
-      '<svg viewBox="-2 -2 48 48" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round" style="transform:scaleX(' +
-      (curve.direction === 'Left' ? -1 : 1) +
-      ')"><path d="' +
-      turnPath() +
-      '"/></svg>';
-    setText('signNumber', result.ok ? result.target : '–');
-    $('signUnit').hidden = !result.ok;
+  $('hwAbout').onclick = () =>
+    modal(
+      'Inside the simulation',
+      '<h3>1. Where is the car?</h3><p>A simulated GPS sends speed and position five times a second. The saved map tells us how far the next bend is along the road.</p>' +
+        '<h3>2. Is there time to slow down?</h3><p>The controller estimates a target speed for the bend, then adds the distance to react and the distance to brake. The early warning allows a little more room.</p>' +
+        '<h3>3. What does the driver get?</h3><p>The display shows the target. Turn on sound beside Play to hear the two-tone alert. Disconnect GPS to see the number disappear and the buzzer fall silent. Reconnecting restarts the replay.</p>' +
+        '<p class="note">All parts are simulated in the browser. No hardware, live GPS or automatic braking is connected. The diagram shows the flow of information.</p>',
+    );
+  function hardwareDisplay() {
+    const reading = Hardware.packet(curve, config, replay, t);
+    const state = Hardware.read(curve, config, reading, t, replay);
+    bench.draw(state, t, curve, playing);
+    setText('hwLabel', curveName(curve) + ' · ' + (state.connected ? 'GPS connected' : 'GPS offline'));
+    setText('connection', config.stale ? 'Reconnect GPS' : 'Disconnect GPS');
+    $('connection').setAttribute('aria-pressed', String(!config.stale));
     setText(
-      'signLine',
-      !result.ok || now.phase === 'coast' || !result.excess
-        ? 'CURVE AHEAD'
-        : result.state === 'short'
-          ? 'SPEED HIGH'
-          : 'SLOW DOWN',
+      'hwMessage',
+      !state.connected
+        ? 'Signal lost. Display cleared and buzzer off.'
+        : state.display == null
+          ? 'No target for this bend. Check the model inputs.'
+          : now.phase === 'entry'
+            ? 'Replay complete. The car has reached the bend.'
+            : !sound
+              ? 'Turn on sound, then press play to hear the alert.'
+              : playing
+                ? state.warning
+                  ? 'Warning sent to the driver.'
+                  : 'Checking the road ahead.'
+                : 'Press play to run the simulation with sound.',
     );
   }
+  $('tryAgain').onclick = () => {
+    config.distance = Number($('tryAgain').dataset.distance);
+    $('policy').value = 'adaptive';
+    refresh(true);
+    play();
+  };
   function controls() {
     $('distance').min = curve.approach ? 1 : 0;
     $('distance').max = Math.min(500, curve.approach);
@@ -294,12 +363,18 @@
       .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.surface === config.surface)));
     setText(
       'tuneLabel',
-      config.stale
-        ? 'Speed feed off · Model inputs'
-        : config.side || config.brake
-          ? 'Custom model inputs'
-          : 'Model inputs',
+      config.stale ? 'GPS off · Settings' : config.side || config.brake ? 'Custom settings' : 'Settings',
     );
+    const initial = Model.assess(curve, config);
+    const farther = Math.min(
+      500,
+      curve.approach,
+      Math.max(200, Math.ceil(((initial.warnAt || 0) + 5) / 10) * 10),
+    );
+    const distance = config.distance >= farther ? 100 : farther;
+    $('tryAgain').hidden = !replay || farther <= 100 || config.speed <= initial.target;
+    $('tryAgain').dataset.distance = distance;
+    setText('tryText', 'Replay from ' + distance + ' m');
     setText('place', mode === 'corridor' ? 'Mettupalayam sector' : curveName(curve));
     setText(
       'mapReadout',
@@ -326,61 +401,86 @@
       unavailable: 'dim',
     }[r.state];
     $('alert').style.setProperty('--tone', 'var(--' + tone + ')');
-    $('alertIcon').innerHTML = icon(r.state === 'within' ? 'check' : r.state === 'watch' ? 'info' : 'alert');
+    const glyph = r.state === 'within' ? 'check' : r.state === 'watch' ? 'info' : 'alert';
+    if ($('alertIcon').dataset.glyph !== glyph) {
+      $('alertIcon').dataset.glyph = glyph;
+      $('alertIcon').innerHTML = icon(glyph);
+    }
     const finished = now.phase === 'entry';
+    // Keep the cost of reacting and braking visible at the end. Re-evaluate
+    // with the full reaction time at the alert point, not at zero metres.
+    const recap = finished && replay?.trigger > 0;
+    const space = recap ? replay.trigger : now.distance;
+    const budget = recap ? Model.assess(curve, { ...config, distance: space }) : r;
+
+    const metres = (x) => (Math.abs(x) > 0.01 && Math.abs(x) < 1 ? met(x) : Math.round(x) + ' m');
     let title, detail;
     if (!ok) {
-      title = r.reason;
+      title = config.stale ? 'GPS disconnected' : r.reason;
       detail = config.stale
-        ? 'Numeric guidance paused. Restore the speed feed in Model inputs.'
+        ? hardware
+          ? 'Reconnect GPS to see a new speed target.'
+          : 'Turn the speed feed on in Settings to try again.'
         : curve.issue === 'Linked bends'
-          ? 'Under 20 m between bends. Single-bend guidance paused.'
+          ? 'These bends are too close for a single turn estimate.'
           : curve.weak
-            ? 'Map geometry needs review. Numeric guidance paused.'
-            : 'Try a milder grade or higher visibility.';
+            ? 'Check the shape of this bend before suggesting a speed.'
+            : 'Try a gentler slope or increase visibility.';
     } else if (finished) {
-      title = r.excess > 0.01 ? fmt(r.excess) + ' km/h over target' : 'Within advisory at entry';
-      detail = 'Simulated entry at ' + fmt(now.speed) + ' km/h against a ' + r.target + ' km/h target.';
+      title =
+        r.excess > 0.01
+          ? recap
+            ? 'No, we needed ' + metres(-budget.margin) + ' more'
+            : 'Too fast at the bend'
+          : recap && budget.margin >= 1
+            ? 'Yes, with ' + metres(budget.margin) + ' to spare'
+            : 'Target met at the bend';
+      detail = 'Entry speed was ' + fmt(now.speed) + ' km/h. The target was ' + r.target + ' km/h.';
     } else if (!r.excess) {
-      title = 'Within advisory';
-      detail = 'No speed reduction required by this model.';
+      title = 'Already at or below target';
+      detail = 'No more slowing needed in this simulation.';
     } else {
       title =
         r.state === 'short'
-          ? met(-r.margin) + ' short'
+          ? 'No, we’re ' + metres(-r.margin) + ' short'
           : r.state === 'tight'
-            ? 'Only ' + met(r.margin) + ' spare'
-            : met(r.margin) + ' to spare';
-      detail =
-        replay?.policy === 'hold'
-          ? 'Holding speed gives ' +
-            fmt(now.speed) +
-            ' km/h at entry. Distances show what slowing down would take.'
-          : replay?.policy === 'fixed' && now.phase === 'coast'
-            ? 'Waiting for the fixed alert. Projected entry at ' + fmt(replay.entry) + ' km/h.'
-            : r.state === 'short'
-              ? 'Estimated entry at ' + fmt(r.entry) + ' km/h with ' + fmt(r.a) + ' m/s² deceleration.'
-              : r.state === 'tight'
-                ? 'The target is reachable, but the reserve is under ' + config.reserve + ' m.'
-                : now.phase === 'brake'
-                  ? 'Decelerating at ' + fmt(r.a) + ' m/s² towards ' + r.target + ' km/h.'
-                  : now.phase === 'response'
-                    ? 'Response time remaining is ' + fmt(now.remain) + ' s.'
-                    : r.state === 'warn'
-                      ? 'Dynamic warning threshold reached. Target still within reach.'
-                      : 'Dynamic warning at ' + met(r.warnAt) + ' from the bend if speed holds.';
+            ? 'Just ' + metres(r.margin) + ' to spare'
+            : 'Yes, with ' + metres(r.margin) + ' to spare';
+      if (replay?.policy === 'hold') {
+        title = 'Driving at a steady speed';
+        detail = 'Without braking, we enter at ' + fmt(now.speed) + ' km/h.';
+      } else if (replay?.policy === 'fixed' && now.phase === 'coast') {
+        title =
+          replay.entry > r.target + 0.01
+            ? 'The 100 m alert comes too late'
+            : 'The 100 m alert gives enough time';
+        detail = 'Waiting for that warning gives an entry speed of ' + fmt(replay.entry) + ' km/h.';
+      } else if (r.state === 'short') {
+        detail = 'We’ll reach the bend at about ' + Math.round(r.entry) + ' km/h.';
+      } else if (now.phase === 'brake') {
+        detail = 'Alert at ' + metres(replay.trigger) + '. Slowing to ' + r.target + ' km/h.';
+      } else if (now.phase === 'response') {
+        detail =
+          !playing && !t
+            ? 'The warning starts as soon as you press play.'
+            : 'Alert at ' + metres(replay.trigger) + '. Braking starts in ' + fmt(now.remain) + ' s.';
+      } else {
+        detail = 'The warning will come ' + metres(replay.trigger) + ' before the bend.';
+      }
     }
     setText('status', title);
     setText('detail', detail);
-    setText('available', num(now.distance) + ' m');
-    setText('needed', ok ? met(r.required) : '—');
-    setText('response', ok ? met(r.response) : '—');
-    setText('braking', ok ? met(r.braking) : '—');
-    const scale = Math.max(now.distance, r.required || 0, 1);
+    setText('leftLabel', recap ? 'Road left at alert' : 'Road left');
+    setText('needLabel', recap ? 'Road needed at alert' : 'Road needed');
+    setText('available', config.stale ? '—' : metres(space));
+    setText('needed', ok ? metres(budget.required) : '—');
+    setText('response', ok ? metres(budget.response) : '—');
+    setText('braking', ok ? metres(budget.braking) : '—');
+    const scale = Math.max(space, budget.required || 0, 1);
     for (const [key, x] of [
-      ['available', now.distance],
-      ['response', r.response || 0],
-      ['brake', r.braking || 0],
+      ['available', config.stale ? 0 : space],
+      ['response', budget.response || 0],
+      ['brake', budget.braking || 0],
     ])
       $(key + 'Bar').style.width = (100 * x) / scale + '%';
   }
@@ -396,23 +496,46 @@
       slider($('scrub'));
       setText(
         'phase',
-        !replay ? 'Replay unavailable' : t === 0 && !playing ? 'Approach replay' : phases[now.phase],
+        !replay ? 'Replay unavailable' : t === 0 && !playing ? 'Press play' : phases[now.phase],
       );
-      setText('clock', fmt(t) + ' / ' + fmt(replay?.duration) + ' s');
+      setText(
+        'travelled',
+        t > 0 && !preview ? Math.round(config.distance - now.distance) + ' m travelled' : '',
+      );
+      setText('clock', replay ? fmt(t) + ' / ' + fmt(replay.duration) + ' s' : '');
     }
-    sign();
+    $('followTurn').hidden = !(driver && now.phase === 'entry' && result.ok && result.excess <= 0.01);
+    if (!$('followTurn').hidden && $('followTurn').dataset.preview !== String(preview)) {
+      $('followTurn').dataset.preview = String(preview);
+      $('followTurn').innerHTML = preview ? icon('reset') + 'Back to entry' : icon('play') + 'See the turn';
+    }
+    if (preview) {
+      setText('phase', 'Turn preview');
+      setText('clock', fmt(post) + ' / ' + fmt(previewDuration()) + ' s');
+    }
+    if (hardware) hardwareDisplay();
     if (driver) driverDisplay();
-    if (!driver || fit) map.show({ curve, mode, config, now, result, comparison }, fit);
+    if (!hardware && !driver) map.show({ curve, mode, config, now, result, comparison }, fit);
   }
-  function pause() {
+  function pause(redraw = true) {
+    if (playing) muteTones();
     playing = false;
     cancelAnimationFrame(raf);
     $('play').innerHTML = icon('play');
     $('play').setAttribute('aria-label', 'Play approach');
     $('play').title = 'Play approach';
+    if (redraw && hardware && now) hardwareDisplay();
+  }
+  const tones = new Set();
+  function muteTones() {
+    for (const oscillator of tones) oscillator.disconnect();
+    tones.clear();
   }
   function chirp() {
-    if (!sound || !context) return;
+    if (!sound || !context || config.stale || !result?.ok) return;
+    const stamp = replay.coast;
+    const reading = Hardware.packet(curve, config, replay, stamp);
+    if (!Hardware.read(curve, config, reading, stamp, replay).buzzer) return;
     for (const offset of [0, 0.19]) {
       const osc = context.createOscillator(),
         gain = context.createGain();
@@ -422,24 +545,31 @@
       gain.gain.exponentialRampToValueAtTime(0.09, start + 0.016);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
       osc.connect(gain).connect(context.destination);
+      tones.add(osc);
+      osc.onended = () => tones.delete(osc);
       osc.start(start);
       osc.stop(start + 0.17);
     }
   }
+
   function tick(stamp) {
     if (!playing || !replay) return;
     const dt = Math.max(0, Math.min(0.125, (stamp - last) / 1000)) * rate;
-    if (t < replay.coast && t + dt >= replay.coast && replay.trigger > 0) chirp();
-    t = Math.min(replay.duration, t + dt);
     last = stamp;
+    if (preview) {
+      post = Math.min(previewDuration(), post + dt);
+    } else {
+      if (t < replay.coast && t + dt >= replay.coast && replay.trigger > 0) chirp();
+      t = Math.min(replay.duration, t + dt);
+    }
     paint();
-    if (t >= replay.duration) pause();
+    if (preview ? post >= previewDuration() : t >= replay.duration) pause();
     else raf = requestAnimationFrame(tick);
   }
-  $('play').onclick = () => {
-    if (playing) return pause();
+  function play() {
     if (!replay) return;
-    if (t >= replay.duration) t = 0;
+    if (preview && post >= previewDuration()) endPreview();
+    if (!preview && t >= replay.duration) t = 0;
     playing = true;
     last = performance.now();
     if (!t && !replay.coast && replay.trigger > 0) chirp();
@@ -447,13 +577,16 @@
     $('play').setAttribute('aria-label', 'Pause replay');
     $('play').title = 'Pause replay';
     raf = requestAnimationFrame(tick);
-  };
+  }
+  $('play').onclick = () => (playing ? pause() : play());
   $('reset').onclick = () => {
+    endPreview();
     pause();
     t = 0;
     paint(true);
   };
   $('scrub').oninput = () => {
+    endPreview();
     pause();
     t = (replay.duration * Number($('scrub').value)) / 1000;
     paint();
@@ -466,11 +599,12 @@
     if (!context) context = new AudioContext();
     context.resume();
     sound = !sound;
+    if (!sound) muteTones();
     $('audio').innerHTML = icon(sound ? 'sound' : 'muted');
     $('audio').setAttribute('aria-pressed', String(sound));
     $('audio').title = 'Turn ' + (sound ? 'off' : 'on') + ' alert sound';
     $('audio').setAttribute('aria-label', $('audio').title);
-    if (sound) chirp();
+    if (hardware) hardwareDisplay();
   };
   $('policy').onchange = () => refresh(false);
   $('defaults').onclick = () => {
@@ -509,7 +643,7 @@
   $('tune').onclick = () => {
     const surface = Model.surfaces[config.surface];
     modal(
-      'Model inputs',
+      'Settings',
       '<p>Adjust cornering and braking separately. Choosing a surface reloads both defaults. The bus profile scales both by 0.8.</p>' +
         '<label class="setting">Vehicle profile<select id="vehicle"><option value="car">Car</option><option value="bus">Bus</option></select></label>' +
         settings
@@ -532,7 +666,7 @@
               '"></label>',
           )
           .join('') +
-        '<label class="setting">Simulate a stale speed feed<input type="checkbox" id="stale"></label>' +
+        '<label class="setting">Disconnect simulated GPS<input type="checkbox" id="stale"></label>' +
         '<span class="note">A mapped speed tag, where present, further limits the advisory. Only the warning threshold uses the reserve and extra lead.</span><button class="primary" id="apply">Apply changes</button>',
     );
     $('vehicle').value = config.vehicle;
@@ -654,8 +788,8 @@
         'Pitch.pdf" target="_blank" rel="noopener">Pitch PDF</a><a href="' +
         repository +
         '" target="_blank" rel="noopener">Source code</a></p>' +
-        '<h3>How to explore</h3><p>Play the approach, change the starting speed or distance, then compare dynamic timing with a hypothetical fixed 100 m alert. The corridor view lets you inspect candidate bends and analyse a recorded trace locally.</p>' +
-        '<h3>What the map represents</h3><p>The NH 181 centreline and context come from <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a> under ODbL 1.0. <a href="https://registry.opendata.aws/terrain-tiles/" rel="noopener" target="_blank">Mapzen terrain</a> is for orientation. The approach ends at the estimated start of one bend. Chainage is relative to this extract.</p>' +
+        '<h3>How to explore</h3><p>Press play, then replay from 200 m. Turn on sound and try disconnecting the GPS in Hardware. Compare tests two warning times on the same bend. Road review lets you check other bends or load a GPS file locally.</p>' +
+        '<h3>What the map represents</h3><p>The NH 181 centreline and context come from <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a> under ODbL 1.0. <a href="https://registry.opendata.aws/terrain-tiles/" rel="noopener" target="_blank">Mapzen terrain</a> is for orientation. The measured drive ends at the estimated start of a bend. The optional turn preview continues at the entry speed to show the shape of the road.</p>' +
         '<h3>Simulation only</h3><p>Example speeds include deliberate overspeed tests. Road conditions and vehicle response are hypothetical. Use official signs and road authority guidance. This prototype has no vehicle connection or brake control.</p>' +
         '<h3>Heisenet</h3><p>Jenin John S, Monish R, Jeethesh M and Madhanraj S P</p>',
     );
@@ -683,11 +817,11 @@
         ? 'Even an immediate alert leaves ' + met(r.required - u.start) + ' too little road.'
         : diff === 0
           ? 'Both alerts trigger at the start of this short approach.'
-          : 'The dynamic alert gives ' +
+          : 'CURVEWISE gives ' +
             fmt(Math.abs(diff) / (config.speed / 3.6)) +
             ' seconds ' +
             (diff > 0 ? 'more' : 'less') +
-            ' response lead at ' +
+            ' to react at ' +
             config.speed +
             ' km/h.';
     const val = (x) => '<td class="' + (x > r.target + 0.01 ? 'coral' : 'teal') + '">' + fmt(x) + '</td>';
@@ -695,11 +829,11 @@
       '<div class="section-title"><h1>Alert timing</h1><button id="pairDownload" class="link"><i>' +
       icon('download') +
       '</i>CSV</button></div>' +
-      '<p>Both vehicles start ' +
+      '<p>Both runs start ' +
       u.start +
       ' m before ' +
       curve.id +
-      ' with the same speed and response. The fixed alert at 100 m is a test baseline.</p>' +
+      ' with the same speed and response. We test a fixed warning at 100 m against CURVEWISE.</p>' +
       '<div class="alert" style="--tone:var(--' +
       (r.required > u.start ? 'red' : 'mint') +
       ')"><i>' +
@@ -715,18 +849,18 @@
       '</td><td>' +
       (r.excess ? fmt(a.trigger) : '—') +
       '</td></tr>' +
-      '<tr><td>Entry (km/h)</td>' +
+      '<tr><td>At bend (km/h)</td>' +
       val(f.entry) +
       val(a.entry) +
       '</tr>' +
-      '<tr><td>Stress test (km/h)</td>' +
+      '<tr><td>Slower response (km/h)</td>' +
       val(sf.entry) +
       val(sa.entry) +
       '</tr></tbody></table>' +
-      '<p>Stress test adds 0.5 s to response time and reduces deceleration by 20%, with no change to either alert.</p>' +
+      '<p>In the last row the driver takes half a second longer to react and brakes 20% more gently. Both warnings stay in the same places.</p>' +
       '<button class="outline" id="tryPair"><i>' +
       icon('play') +
-      '</i>Replay dynamic approach</button>';
+      '</i>Try this drive</button>';
     $('tryPair').onclick = () => {
       config.distance = u.start;
       $('policy').value = 'adaptive';
@@ -1093,21 +1227,64 @@
         '</tbody></table>'
       );
     };
+
     modal(
-      'Timing benchmark',
-      '<p>Each trial replays one above-target approach with both alert policies. A miss means entry more than 0.01 km/h above the model target.</p>' +
+      'Did the warning help?',
+      '<p>We replayed ' +
+        counts(data[0].trials) +
+        ' approaches twice. The car and road stayed the same. Only the warning time changed.</p>' +
+        '<div id="trialGroups" class="segment" aria-label="Filter by distance from the previous bend" role="group">' +
+        ['All ' + data[0].bends + ' bends', data[1].bends + ' longer gaps', data[2].bends + ' short gaps']
+          .map((label, i) => '<button data-group="' + i + '">' + label + '</button>')
+          .join('') +
+        '</div><section id="outcomes" aria-live="polite"></section>' +
+        '<details id="protocol"><summary>How we ran the tests</summary>' +
+        '<p>Each run starts above the target speed. We count an entry as too fast if it exceeds the model target by more than 0.01 km/h. These are simulated speeds. We cannot infer a reduction in crashes.</p>' +
         group('Expected response', data.slice(0, 3)) +
         group('0.5 s slower response, 20% less deceleration', data.slice(3)) +
-        '<h3>Where the extra distance helps</h3><p>On ' +
-        data[1].bends +
-        ' approaches longer than 100 m, dynamic timing avoided ' +
-        (data[1].fixed_misses - data[1].dynamic_misses) +
-        ' misses in the first test. On the other ' +
-        data[2].bends +
-        ', it could not warn farther upstream than the start of the approach.</p>' +
-        '<p class="note">Fixed test grid, independent of the current sliders. Car speeds 30–80 km/h in steps of 10, three surface profiles and grades of −4%, 0% and +4%. Each run starts after the prior bend or 500 m out, whichever is closer. Simulations cannot establish crash reduction.</p>' +
+        '<p>Each car starts just after the previous bend or 500 m out, whichever is closer. The fixed warning starts at 100 m or as soon as the run begins if closer.</p>' +
+        '<p class="note">These tests run independently of the sliders. Car speeds span 30–80 km/h in steps of 10, with three surface profiles and grades of −4%, 0% and +4%.</p></details>' +
         '<button class="primary" id="gridDownload">Download paired trials</button>',
     );
+    const buttons = document.querySelectorAll('#trialGroups button');
+    function select(i) {
+      buttons.forEach((el, j) => el.setAttribute('aria-pressed', String(i === j)));
+      const r = data[i],
+        avoided = r.fixed_misses - r.dynamic_misses;
+      const bar = (label, count, color) =>
+        '<div class="between"><span>' +
+        label +
+        '</span><b>' +
+        counts(count) +
+        '</b></div>' +
+        '<div class="track"><div style="width:' +
+        (100 * count) / r.trials +
+        '%;background:var(--' +
+        color +
+        ')"></div></div>';
+      $('outcomes').innerHTML =
+        '<h3>' +
+        (avoided ? counts(avoided) + ' fewer entries above target' : 'Both warnings gave the same result') +
+        '</h3>' +
+        '<p>Runs above target out of ' +
+        counts(r.trials) +
+        ' simulations per warning</p>' +
+        bar('Fixed warning at 100 m', r.fixed_misses, 'red') +
+        bar('CURVEWISE', r.dynamic_misses, 'mint') +
+        '<p>' +
+        [
+          'The difference came from just ' +
+            data[1].bends +
+            ' bends with more than 100 m of road after the previous bend.',
+          'On these ' +
+            r.bends +
+            ' bends, there was room to warn earlier. Some drivers would still arrive above the target.',
+          'The previous bend was at most 100 m away. Both warnings had too little room in many runs. We need to consider several bends together.',
+        ][i] +
+        '</p>';
+    }
+    buttons.forEach((button, i) => (button.onclick = () => select(i)));
+    select(0);
     $('gridDownload').onclick = () => {
       const rows = Evaluation.timingBenchmark(road, Model, true);
       download(
@@ -1276,7 +1453,7 @@
   function renderCorridor() {
     const count = road.curves.filter((c) => !c.weak).length;
     $('corridor').innerHTML =
-      '<div class="section-title"><h1>Corridor screening</h1><button class="link" id="screenInfo"><i>' +
+      '<div class="section-title"><h1>Bends on NH 181</h1><button class="link" id="screenInfo"><i>' +
       icon('info') +
       '</i>Method</button></div>' +
       '<div class="numbers"><div><b>' +
@@ -1288,7 +1465,7 @@
       '</b><span>Need review</span></div></div>' +
       '<div class="actions"><button class="outline" id="benchmark"><i>' +
       icon('chart') +
-      '</i>Benchmark</button><button class="outline" id="audit"><i>' +
+      '</i>Test results</button><button class="outline" id="audit"><i>' +
       icon('route') +
       '</i>Approach audit</button></div>' +
       '<p>Select a bend to inspect the approach, or <button class="link" id="survey">screen another road</button> from a GeoJSON file.</p>' +
@@ -1392,7 +1569,8 @@
     list();
   }
   function refresh(fit) {
-    pause();
+    endPreview();
+    pause(false);
     t = 0;
     replay = Model.replay(curve, config, $('policy').value);
     comparison = mode === 'compare' ? Model.compare(curve, config) : null;
@@ -1443,37 +1621,45 @@
     const hash = location.hash.slice(1);
     const panel = Object.hasOwn(deepLinks, hash) ? deepLinks[hash] : null;
     if ($('dialog').open) $('dialog').close();
-    mode = panel ? panel[0] : tabs.includes(hash) ? hash : 'approach';
-    if (mode !== 'approach' && driver) switchView(false);
-    $('driverBtn').hidden = mode !== 'approach';
+
+    const selected = panel ? panel[0] : hash === 'hardware' || tabs.includes(hash) ? hash : 'approach';
+    const sameRun =
+      mode === 'approach' && (selected === 'approach' || selected === 'hardware') && replay && !panel;
+    hardware = selected === 'hardware';
+    mode = hardware ? 'approach' : selected;
+    showView(currentView());
     document.querySelectorAll('[data-tab]').forEach((a) => {
-      const active = a.dataset.tab === mode;
+      const active = a.dataset.tab === selected;
       a.classList.toggle('active', active);
       if (active) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
     for (const id of tabs) $(id).hidden = id !== mode;
-    $('player').hidden = $('distanceControl').hidden = $('signBtn').hidden = mode !== 'approach';
-    if (mode !== 'approach') {
-      $('sign').hidden = true;
-      $('signBtn').setAttribute('aria-pressed', 'false');
-    }
+    $('player').hidden = $('distanceControl').hidden = mode !== 'approach';
     $('scenario').hidden = mode === 'corridor';
     $('plot').hidden = mode !== 'compare';
     $('mapKey').hidden = mode !== 'corridor';
-    refresh(true);
+    if (sameRun) {
+      endPreview();
+      controls();
+      paint(true);
+    } else refresh(true);
     document.querySelector('aside').scrollTop = 0;
     window.scrollTo(0, 0);
     if (panel) panel[1]();
   }
   window.addEventListener('hashchange', navigate);
   window.addEventListener('resize', () => {
+    if (hardware) hardwareDisplay();
     if (comparison) plotCompare(comparison);
     if (driver) driverDisplay();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && playing) pause();
   });
-  document.fonts.ready.then(() => map.draw());
+  document.fonts.ready.then(() => {
+    if (hardware) hardwareDisplay();
+    else if (!driver) map.draw();
+  });
   navigate();
 })();

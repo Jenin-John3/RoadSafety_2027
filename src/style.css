@@ -313,18 +313,6 @@ button.glass:hover,
 #choose i {
   color: var(--dim);
 }
-#signBtn {
-  padding: 10px 14px;
-  font-size: 12px;
-  border-radius: 9px;
-}
-#signBtn i {
-  color: var(--yellow);
-}
-#signBtn[aria-pressed='true'] {
-  border-color: #ffcc76aa;
-  color: var(--yellow);
-}
 .map-tools {
   right: var(--gutter);
 }
@@ -355,54 +343,6 @@ button.glass:hover,
 #north svg {
   width: 17px;
   height: 17px;
-}
-#sign {
-  position: absolute;
-  top: calc(var(--gutter) + 152px);
-  left: var(--gutter);
-  z-index: 2;
-  pointer-events: none;
-}
-.led {
-  background:
-    radial-gradient(#202018 1px, transparent 1px) 0 0 / 4px 4px,
-    #080b0c;
-  color: #ffbd4c;
-  text-shadow: 0 0 9px #ffb30050;
-  border: 5px solid #3a4146;
-  outline: 2px solid #0009;
-  box-shadow: 0 10px 30px #0006;
-  border-radius: 6px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  padding: 9px 12px 12px;
-  text-align: center;
-  font-family: var(--mono);
-  width: 180px;
-}
-.led strong {
-  font-size: 15px;
-  grid-column: 1/-1;
-  margin-top: 7px;
-}
-.led b {
-  font-size: 44px;
-  line-height: 1.15;
-}
-.led span {
-  display: block;
-  font-size: 12px;
-}
-.led svg {
-  width: 54px;
-  height: 54px;
-}
-.pole {
-  margin: auto;
-  background: linear-gradient(90deg, #444e51, #a4abad, #43545a);
-  height: 34px;
-  width: 11px;
 }
 #scale {
   position: absolute;
@@ -457,6 +397,16 @@ button.glass:hover,
 .play-head {
   justify-content: space-between;
   margin-bottom: 10px;
+}
+#travelled {
+  font-size: 12px;
+  color: var(--white);
+  font-weight: 700;
+}
+@media (min-width: 861px) and (max-width: 1140px), (max-width: 660px) {
+  #travelled {
+    display: none;
+  }
 }
 .play-tools,
 .end,
@@ -1280,14 +1230,6 @@ td:not(:first-child) {
     width: 35px;
     height: 35px;
   }
-  #signBtn {
-    padding: 7px 10px;
-  }
-  #sign {
-    transform: scale(0.65);
-    transform-origin: left top;
-    top: 139px;
-  }
   #player {
     bottom: 30px;
     padding: 8px 13px 11px;
@@ -1380,18 +1322,25 @@ td:not(:first-child) {
     font-size: 12px;
   }
 }
+
 .views {
   display: flex;
-  gap: 8px;
+  gap: 1px;
+  border-radius: 11px;
+  padding: 4px;
 }
-#driverBtn {
-  padding: 10px 14px;
+.views button {
+  border-radius: 8px;
   font-size: 12px;
-  border-radius: 9px;
+  padding: 8px 12px;
+  color: #cad7de;
 }
-#driverBtn i,
-#driverBtn[aria-pressed='true'] {
-  color: var(--mint);
+.views button:hover {
+  background: #ffffff12;
+}
+.views button[aria-pressed='true'] {
+  color: #0c2825;
+  background: var(--mint);
 }
 #driver {
   display: block;
@@ -1402,31 +1351,36 @@ td:not(:first-child) {
 }
 .driving .map-tools,
 .driving #scale,
+.driving #mapReadout,
+.testing .map-tools,
+.testing #scale,
+.testing .map-foot,
+.driving #map,
+.testing #map {
+  visibility: hidden;
+}
+.driving .map-foot:after {
+  content: '3D simulation';
+  font-size: 11px;
+}
 .driving #mapReadout {
   display: none;
 }
-.driving .map-foot:after {
-  content: 'Simulated scenery';
-  font-size: 11px;
-}
 #hud {
   position: absolute;
-  left: 50%;
-  bottom: 202px;
-  transform: translateX(-50%);
+  top: var(--gutter);
+  right: var(--gutter);
   display: grid;
   grid-template-columns: auto auto auto;
   align-items: center;
-  border-color: color-mix(in srgb, var(--tone), transparent 45%);
-  border-radius: 15px;
-  box-shadow: 0 8px 30px #0006;
+  border-color: color-mix(in srgb, var(--tone), transparent 60%);
   overflow: hidden;
 }
 #hud > div {
-  padding-inline: 20px;
-  margin: 15px 0;
+  padding-inline: clamp(10px, 1.2vw, 21px);
+  margin: 10px 0;
   color: #c8d3dc;
-  font-size: 12px;
+  font-size: 11px;
   white-space: nowrap;
   font-weight: 700;
 }
@@ -1439,7 +1393,7 @@ td:not(:first-child) {
 }
 #hud b {
   font-weight: 800;
-  font-size: 36px;
+  font-size: clamp(27px, 2.4vw, 38px);
   letter-spacing: -0.05em;
   line-height: 1.2;
   color: var(--white);
@@ -1451,11 +1405,11 @@ td:not(:first-child) {
   text-align: center;
 }
 #hudArrow svg {
-  width: 32px;
+  width: 28px;
   display: block;
   margin: auto;
   color: var(--tone);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 #hudDist {
   font: 14px var(--mono);
@@ -1463,54 +1417,334 @@ td:not(:first-child) {
 }
 #hudStatus {
   grid-column: 1/-1;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   text-align: center;
   color: #102026;
   background: var(--tone);
-  padding-block: 7px;
+  padding-block: 6px;
 }
-@media (max-width: 860px) {
-  #driverBtn,
-  #signBtn {
-    padding: 7px 10px;
+#tryAgain {
+  color: var(--mint);
+  margin-top: var(--space);
+  padding: 10px 13px;
+  border-color: #347369;
+  background: #173333;
+}
+#tryAgain:hover {
+  background: #1b4741;
+}
+#followTurn {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 190px;
+  padding: 11px 15px;
+  gap: 8px;
+  color: var(--mint);
+}
+#approach h1 {
+  font-size: clamp(16px, 1.45vw, 22px);
+  letter-spacing: -0.035em;
+}
+#approach .alert p {
+  line-height: 1.38;
+}
+#approach .alert h2 {
+  line-height: 1.25;
+}
+#hardware {
+  position: absolute;
+  inset: 0;
+  padding: var(--gutter) var(--gutter) 202px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  background: radial-gradient(ellipse at 50% 40%, #192c35, #0b161e 92%);
+}
+#hardware:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(#92ccff24 0.9px, transparent 0.9px);
+  background-size: 21px 21px;
+  mask-image: linear-gradient(transparent 2%, black 22%, black 62%, transparent 85%);
+}
+.bench-title,
+.bench-bottom {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+}
+.bench-title h1 {
+  font-size: clamp(21px, 1.8vw, 29px);
+  letter-spacing: -0.035em;
+}
+.bench-title span,
+.bench-bottom {
+  color: #b4c5ce;
+  font-weight: 600;
+  font-size: 13px;
+}
+#connection {
+  width: auto;
+  white-space: nowrap;
+  color: var(--mint);
+  border-color: #307362;
+  padding: 11px 16px;
+}
+#connection[aria-pressed='true'] {
+  color: var(--white);
+  border-color: #4d616b;
+}
+#hwAbout {
+  white-space: nowrap;
+}
+.devices {
+  position: relative;
+}
+#electronics {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.testing #player {
+  bottom: var(--gutter);
+}
+@media (min-width: 861px) and (max-height: 870px) {
+  #hardware {
+    padding-bottom: 162px;
+  }
+  #tryAgain {
+    margin-top: 12px;
+    padding: 8px 12px;
+  }
+  .driving #player {
+    bottom: 40px;
+  }
+}
+@media (min-width: 861px) and (max-height: 760px) {
+  #hardware {
+    padding-bottom: 140px;
+    padding-top: 20px;
+  }
+  #tryAgain {
+    margin-top: 9px;
+    padding: 7px 12px;
+  }
+  #approach,
+  #scenario {
+    padding-block: 10px;
+  }
+  #followTurn {
+    bottom: 155px;
+  }
+}
+@media (min-width: 861px) and (max-height: 665px) {
+  .driving #player {
+    bottom: 26px;
+    padding-block: 5px;
+  }
+  .driving .play-head {
+    margin-bottom: 1px;
+  }
+  #hardware {
+    padding-bottom: 135px;
+  }
+  #followTurn {
+    bottom: 125px;
+  }
+}
+@media (min-width: 861px) and (max-width: 1150px) {
+  #hud > div {
+    padding-inline: 9px;
+  }
+  #hud b {
+    font-size: 23px;
+  }
+  #choose {
+    padding: 12px;
+    gap: 8px;
+  }
+  #choose .place {
+    font-size: 16px;
+    gap: 6px;
+  }
+  #choose small {
     font-size: 11px;
   }
-  #hud {
-    bottom: 129px;
+  .views button {
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+  .bench-bottom {
+    font-size: 12px;
+  }
+  nav {
+    gap: 18px;
+  }
+  nav a {
+    font-size: 13px;
+  }
+  #connection {
+    font-size: 12px;
+    padding: 9px;
+  }
+}
+@media (max-width: 860px) {
+  .views button {
+    padding: 7px 11px;
+    font-size: 11px;
+  }
+  #hud > div {
+    padding-inline: 10px;
+    margin-block: 8px;
   }
   #hud b {
     font-size: 25px;
   }
-  #hud > div {
-    padding-inline: 12px;
-    margin: 9px 0;
-    font-size: 10px;
-  }
-  #hud small,
-  #hudDist {
-    font-size: 11px;
-  }
   #hudArrow svg {
-    width: 24px;
+    width: 22px;
   }
   #hudStatus {
     font-size: 12px;
     padding-block: 4px;
   }
-  .driving .map-foot:after {
-    font-size: 9px;
+  #followTurn {
+    bottom: 137px;
+    font-size: 12px;
   }
-  .driving #sign {
-    transform: scale(0.53);
+  #hardware {
+    padding: 18px var(--gutter) 133px;
+    gap: 8px;
+  }
+  .bench-title h1 {
+    font-size: 19px;
+  }
+  .bench-title span,
+  .bench-bottom {
+    font-size: 12px;
+  }
+  #connection {
+    font-size: 12px;
+    padding: 9px 11px;
   }
 }
-@media (min-width: 861px) and (max-height: 740px) {
+@media (max-width: 580px) {
+  nav {
+    gap: 7px;
+    justify-content: space-between;
+  }
+  nav a i {
+    display: none;
+  }
+  nav a {
+    font-size: 12px;
+  }
+  .map-head {
+    gap: 9px;
+  }
+  .driving .map-head {
+    gap: 16px;
+    right: var(--gutter);
+  }
+  .driving #choose {
+    padding: 10px;
+    gap: 9px;
+  }
+  .driving #choose .place {
+    font-size: 14px;
+    max-width: 35vw;
+    gap: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .driving #choose small span {
+    display: none;
+  }
+  .driving #choose i {
+    width: 13px;
+  }
+  .views button {
+    padding: 7px 10px;
+  }
   #hud {
-    bottom: 174px;
+    border-radius: 11px;
   }
   #hud > div {
-    margin: 9px 0;
+    font-size: 0;
+    padding-inline: 8px;
+    margin-block: 6px;
+  }
+  #hud small {
+    font-size: 10px;
+  }
+  #hud b {
+    font-size: 20px;
+  }
+  #hudDist {
+    font-size: 11px;
+  }
+  #hudArrow svg {
+    width: 17px;
+  }
+  #hudStatus {
+    font-size: 11px;
+  }
+  #followTurn {
+    bottom: 132px;
+    padding: 7px 9px;
+  }
+  .driving .map-foot:after {
+    display: none;
+  }
+  .testing {
+    height: clamp(595px, 84svh, 720px);
+  }
+  .bench-title {
+    gap: 5px;
+  }
+  .bench-title h1 {
+    font-size: 17px;
+  }
+  .bench-title span {
+    font-size: 11px;
+  }
+  #connection {
+    font-size: 11px;
+    padding: 9px 8px;
+  }
+  .bench-bottom {
+    font-size: 11px;
+  }
+  #hwAbout {
+    font-size: 11px;
+  }
+}
+@media (max-width: 375px) {
+  :root {
+    --gutter: 12px;
+  }
+  #hud > div {
+    padding-inline: 5px;
+  }
+  nav a {
+    font-size: 11px;
+  }
+  .driving #choose .place {
+    max-width: 31vw;
+    font-size: 13px;
+  }
+  #math {
+    font-size: 11px;
+  }
+  #connection {
+    font-size: 10px;
+  }
+  .bench-title h1 {
+    font-size: 15px;
   }
 }
 .surface {
@@ -1584,6 +1818,56 @@ td:not(:first-child) {
   }
   #verdict b {
     font-size: 16px;
+  }
+}
+#trialGroups {
+  margin: 18px 0;
+}
+#outcomes h3 {
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.22;
+  margin: 0 0 5px;
+  letter-spacing: -0.02em;
+}
+#outcomes p {
+  font-size: 14px;
+  margin-bottom: 13px;
+}
+#outcomes .between {
+  font-size: 15px;
+}
+#outcomes .between b {
+  font: 500 16px var(--mono);
+}
+#outcomes .track {
+  height: 10px;
+  margin: 5px 0 13px;
+}
+#protocol {
+  border-top: 1px solid var(--border);
+  margin-top: 15px;
+  padding-top: 12px;
+}
+#protocol summary {
+  cursor: pointer;
+  color: var(--mint);
+  font-weight: 700;
+}
+#protocol p {
+  margin: 9px 0 0;
+}
+#protocol table {
+  font-size: 12px;
+}
+#gridDownload {
+  margin-top: 15px;
+}
+@media (max-width: 560px) {
+  #trialGroups button {
+    font-size: 11px;
+  }
+  #outcomes .between {
+    font-size: 13px;
   }
 }
 #auditTable {

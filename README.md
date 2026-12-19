@@ -1,12 +1,14 @@
 # CURVEWISE
 
-**Can a vehicle reach the curve advisory before the bend starts?**
+**Can we slow down in time?**
 
-[Open the simulator](https://jenin-john3.github.io/RoadSafety_2027/) · [Watch the demo](https://jenin-john3.github.io/RoadSafety_2027/#demo) · [Submission files](https://github.com/Jenin-John3/RoadSafety_2027/releases/tag/v1.0.0)
+[Drive in 3D](https://jenin-john3.github.io/RoadSafety_2027/) · [Try the hardware simulation](https://jenin-john3.github.io/RoadSafety_2027/#hardware) · [Watch the 1 min 57 s demo](https://jenin-john3.github.io/RoadSafety_2027/#demo) · [Submission files](https://github.com/Jenin-John3/RoadSafety_2027/releases/tag/v1.0.0)
 
 Team Heisenet · Road Safety Hackathon 2027 · Theme 1
 
-The opening example simulates a car at **70 km/h**, **100 m** from a mapped hairpin. The model gives a **15 km/h** target. It needs **48.6 m** for the driver to respond and **90.2 m** to slow down. The car is already **38.8 m short**. Even an immediate warning leaves a projected entry speed of **47.3 km/h**.
+At **70 km/h**, there’s a hairpin bend **100 m** ahead. For this simulated wet road, the model suggests **15 km/h** at the bend. The car covers about **49 m** while the driver reacts. Braking takes another **90 m**. That leaves the driver **39 m short**.
+
+**Press Play.** The car reaches the bend at **47.3 km/h**. Now choose **Replay from 200 m**. The warning comes about 188 m before the bend, and the car reaches **15 km/h** with nearly 49 m left. The same turn and the same driver give a different result because the warning comes earlier.
 
 > Research simulator only. The example deliberately exceeds the road's mapped speed tag. Never use these numbers to drive, set a speed limit or place a sign. The app has no live vehicle connection, brake control or field validation.
 
@@ -18,13 +20,18 @@ India recorded 56,797 crashes and 20,703 deaths on roads classified as curved in
 
 ## 2. Solution overview
 
-A road engineer or fleet trainer can replay a single approach, compare two alert policies under the same driver assumptions, and flag bends that require earlier speed management. The driver display, sound and roadside sign are simulations.
+A fleet trainer can replay the drive in 3D and show why the car needs time to react as well as space to brake. A road engineer can compare two warnings on the same bend, check the assumptions and flag sections where the driver would need to slow down before leaving the previous turn.
 
 The [FHWA national demonstration](https://rosap.ntl.bts.gov/view/dot/36546/dot_36546_DS1.pdf#page=15) studied dynamic speed feedback signs on curves. CURVEWISE pairs an entry-speed estimate with a separate calculation of whether the vehicle can reach it. It shows the distance shortfall, the projected entry speed and whether the previous bend leaves room to act.
 
 ## 3. How it works
 
-All calculations run in the browser. The local map supplies distance **along the centreline**, including turns. Speeds come from a scenario, a recorded CSV speed column or a trailing fit to time-stamped positions.
+Everything runs in the browser. The app first asks **what speed fits the bend**. Then it asks **how much road the driver needs to reach it**. Only after those two calculations does it decide when to warn.
+
+The local map supplies distance **along the road**, including turns. The replay uses the speed you set. When you import a recorded GPS trace, the app reads its speed column or estimates speed from recent positions.
+
+<details>
+<summary>Road and speed calculations</summary>
 
 | Step | Computation |
 | --- | --- |
@@ -34,8 +41,7 @@ All calculations run in the browser. The local map supplies distance **along the
 | Decide when to warn | Add the chosen distance reserve and time lead to the physical need. Trigger immediately if already inside that distance. A shortfall remains visible even when an alert can no longer resolve it. |
 | Review a corridor | Screen each gap from the previous detected bend. Export separate deficits for response and braking, plus a slower-response stress case. No trajectory through a previous turn is assumed. |
 
-<details>
-<summary>Equations, conventions and scenario settings</summary>
+**Equations and assumptions**
 
 Let `v` be current speed and `u` the rounded entry target, both in m/s. `R` is the estimated radius in metres, `e` is inward bank as a fraction, `G` is positive uphill grade as a fraction, `S` is assumed stopping sight distance in metres, and `τ` is response time in seconds. Gravity `g = 9.81 m/s²`.
 
@@ -67,13 +73,21 @@ Engineering background includes [NPTEL on response time](https://archive.nptel.a
 
 </details>
 
+### 3D drive and simulated hardware
+
+- `src/driver.js` moves the car or bus along the mapped road, rotates the wheels with distance and lights the brake lamps during deceleration. A turquoise line marks the start of the bend. The scenery, road width and sign location are illustrative. The roadside panel shows the model target. The warning time is calculated separately inside the vehicle.
+- `src/hardware.js` simulates a GPS receiver, a controller, a display and a buzzer. The simulated receiver sends speed and position along the route five times per second, with an extra reading at each change in driving phase. The controller uses the same model as the dashboard. The lights on the wires show the direction of data flow.
+- Missing, invalid or more than 0.6-second-old readings clear the simulated target and silence the buzzer. The cutoff is a test setting. The simulated electronics do not model power, radio performance, real GPS errors or device latency.
+- The result is measured at the first point of the bend. **See the turn** appears after a successful 3D replay. It continues at the entry speed for illustration and leaves the measured result unchanged. The app rounds distances for readability. Open **See maths** for more precision.
+
 ## 4. Setup and run
 
 1. Download the [complete project ZIP](https://github.com/Jenin-John3/RoadSafety_2027/archive/refs/heads/main.zip) and extract it. Keep the folders together.
-2. Open **`index.html`** in an up-to-date desktop Chrome or Edge browser. No installation, server, account, API key or connection is required. Driver view uses WebGL 2. The map and calculations work without it.
-3. Select **Play** on the opening approach. Open [Calculation](https://jenin-john3.github.io/RoadSafety_2027/#calculation) to check the two distance components. Reset and open [Compare alerts](https://jenin-john3.github.io/RoadSafety_2027/#compare). The comparison starts 500 m upstream on C06 so both warning points can be observed.
-4. Try **Roadside sign** and **Low grip**. Under **Model inputs**, simulate a stale speed feed. The numeric advisory disappears. Reset the scenario to restore it.
-5. Open **Corridor**. Use [Benchmark](https://jenin-john3.github.io/RoadSafety_2027/#benchmark) for the paired trials, [Approach audit](https://jenin-john3.github.io/RoadSafety_2027/#audit) for the previous-bend constraint, [GPS trace](https://jenin-john3.github.io/RoadSafety_2027/#trace) for a synthetic run, or [screen another road](https://jenin-john3.github.io/RoadSafety_2027/#survey) for an external centreline. Each can export results.
+2. Open **`index.html`** in a recent desktop Chrome or Edge browser. The simulator needs no installation, server, account, API key or network. The three camera angles need WebGL 2. Without it, the app opens the map and the hardware simulation still works.
+3. Press **Play**, then **Replay from 200 m**. Use **3D follow**, **Above**, **Driver** or **Map** to change the view. Try a different speed or road surface. Check the figures in [See maths](https://jenin-john3.github.io/RoadSafety_2027/#calculation).
+4. Open [Hardware](https://jenin-john3.github.io/RoadSafety_2027/#hardware). Select **Reset** under **Try it yourself**, enable sound beside Play and run the simulation. Select **Disconnect GPS**. The number disappears and the buzzer stops. **Reconnect GPS** restores the starting conditions.
+5. Open [Compare](https://jenin-john3.github.io/RoadSafety_2027/#compare) to see both warning points and the two speed curves. For the Kallar example, each run starts 500 m before the bend. The 100 m warning is a test setting.
+6. Open [Road review](https://jenin-john3.github.io/RoadSafety_2027/#corridor) for [Test results](https://jenin-john3.github.io/RoadSafety_2027/#benchmark), [Approach audit](https://jenin-john3.github.io/RoadSafety_2027/#audit), a [sample GPS trace](https://jenin-john3.github.io/RoadSafety_2027/#trace) or to [screen a new road](https://jenin-john3.github.io/RoadSafety_2027/#survey). Each tool can export results.
 
 <details>
 <summary>Optional developer checks and camera retraining</summary>
@@ -120,7 +134,7 @@ Require four mapped vertices, no gap above 55 m within the bend, at most 210° t
 
 ## 6. Results and limitations
 
-**Opening case.** At C06, the estimated radius is 16.6 m. From 500 m upstream, the dynamic alert triggers at 187.7 m, about 4.5 s before the hypothetical 100 m alert at 70 km/h. Predicted entries are 15.0 and 47.3 km/h respectively. If observation only starts at 100 m, both policies alert immediately and both miss.
+**Opening case.** At C06, the estimated radius is 16.6 m. At 70 km/h the response takes 48.6 m and braking to 15 km/h takes 90.2 m. From 100 m away the car is 38.8 m short. From 500 m upstream, the dynamic alert triggers at 187.7 m, about 4.5 s before the hypothetical 100 m alert at 70 km/h. Predicted entries are 15.0 and 47.3 km/h respectively. If observation only starts at 100 m, both policies alert immediately and both miss.
 
 **Timing test.** We screened 167 candidate bends. Of these, 143 need review and 24 pass the map checks. We tried six initial speeds from 30 to 80 km/h in steps of 10, three surface profiles and grades of −4%, 0% and +4% for the car. This gives 1,296 runs, including 48 already within target. Each remaining run uses both policies with the same driver model. The 100 m baseline is illustrative.
 
@@ -166,7 +180,7 @@ The provisional four-week cash budget is ₹25,000 for survey and engineering re
 
 [Run CURVEWISE](https://jenin-john3.github.io/RoadSafety_2027/) · [Demo video](https://github.com/Jenin-John3/RoadSafety_2027/releases/download/v1.0.0/CURVEWISE-Demo.mp4) · [Pitch deck](https://github.com/Jenin-John3/RoadSafety_2027/releases/download/v1.0.0/CURVEWISE-Pitch.pdf) · [Idea brief](https://github.com/Jenin-John3/RoadSafety_2027/releases/download/v1.0.0/CURVEWISE-Idea.pdf)
 
-The recording shows the running application with synthetic narration and captions. All vehicle runs are simulated on mapped geometry. The [online player](https://jenin-john3.github.io/RoadSafety_2027/#demo) streams the MP4 from this release only when opened. The simulator itself works offline.
+The recording shows the running application with synthetic Indian English narration, open captions and the app’s own two-tone warning. All vehicle runs are simulated on mapped geometry. The [online player](https://jenin-john3.github.io/RoadSafety_2027/#demo) streams the MP4 from this release only when opened. The simulator itself works offline.
 
 ## 8. Team Heisenet
 
@@ -175,4 +189,4 @@ The recording shows the running application with synthetic narration and caption
 | Jenin John S | Project lead, entry-speed and braking models, system integration |
 | Monish R | Road geometry, map processing and survey checks |
 | Jeethesh M | Camera classification, evaluation and failure analysis |
-| Madhanraj S P | Driver replay, roadside display and pilot testing plan |
+| Madhanraj S P | 3D replay, hardware simulation and pilot testing plan |

@@ -1,4 +1,4 @@
-// Driver's-eye visualisation of the same chainage as the map. No external textures.
+// Chase and driver camera visualisation of the same chainage as the map. No external textures.
 // Metres, local east/north/up, left-hand travel. The setting is illustrative.
 'use strict';
 function driverScene(canvas, road) {
@@ -45,6 +45,9 @@ function driverScene(canvas, road) {
     in vec3 rgb;
     flat in float material;
     uniform vec3 eye;
+    uniform vec4 car;
+    uniform vec2 carHalf;
+    uniform float tail;
     uniform float wet;
     uniform float haze;
     uniform highp sampler2DShadow depthMap;
@@ -94,6 +97,37 @@ function driverScene(canvas, road) {
           }
           c*=mix(vec3(.55,.62,.7)+wet*.18,vec3(1.12,1.05,.97),shade/9.);
         }
+
+        if(material==1.&&carHalf.x>0.){
+          vec2 v=p.xy-car.xy;
+          vec2 q=vec2(dot(v,vec2(car.w,-car.z)),dot(v,car.zw));
+          vec2 shadow=max(abs(q)-carHalf+vec2(.08,.22),vec2(0.));
+          float occlusion=1.-smoothstep(.0,.68,length(shadow));
+          c*=1.-.77*occlusion;
+          vec2 sun=max(abs(q-vec2(.42,.03))-carHalf,vec2(0.));
+          c*=1.-.20*(1.-smoothstep(.0,.54,length(sun)));
+          if(tail>0.&&wet>.0){
+            vec2 delta=vec2((abs(q.x)-.7)*4.,(q.y+carHalf.y+.37)*1.25);
+            c+=vec3(.45,.035,.0)*exp(-dot(delta,delta))*(.4+.62*noise(8.*p.xy));
+          }
+        }
+        if(material==6.||material==7.){
+          vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+          if(dot(ray,n)>0.)n=-n;
+          vec3 refl=reflect(ray,n);
+          float sky=smoothstep(-.02,.45,refl.z);
+          float sun=max(.0,dot(n,normalize(vec3(-.6,.55,1.))));
+          if(material==7.){
+            // Tinted glass, with broken tree and sky reflections.
+            float branches=smoothstep(.31,.73,noise(refl.xy*6.+p.xy*.047));
+            c=mix(c*.58,vec3(.37,.51,.56),sky*(.34+.34*branches));
+            c+=.07*pow(1.-abs(dot(ray,n)),3.);
+          }else{
+            c*=.67+.21*max(0.,n.z)+.23*sun;
+            c+=vec3(.035,.046,.05)*sky;
+            c+=.25*pow(max(.0,dot(refl,normalize(vec3(-.6,.55,1.)))),40.);
+          }
+        }
         float attenuation=exp(-len*haze);
         if(material==5.)attenuation=exp(-len*(.0025+.60*haze));
         if(material==4.)attenuation=sqrt(attenuation);
@@ -108,19 +142,29 @@ function driverScene(canvas, road) {
   gl.useProgram(program);
   const uniform = (name) => gl.getUniformLocation(program, name);
   const loc = Object.fromEntries(
-    ['eye', 'fwd', 'right', 'lens', 'wet', 'haze', 'limits'].map((name) => [name, uniform(name)]),
+    ['eye', 'fwd', 'right', 'lens', 'wet', 'haze', 'limits', 'car', 'carHalf', 'tail'].map((name) => [
+      name,
+      uniform(name),
+    ]),
   );
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  for (const [key, n, offset] of [
-    ['position', 3, 0],
-    ['albedo', 3, 12],
-    ['kind', 1, 24],
-  ]) {
-    const index = gl.getAttribLocation(program, key);
-    gl.enableVertexAttribArray(index);
-    gl.vertexAttribPointer(index, n, gl.FLOAT, false, 28, offset);
+  function vertexStream() {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    for (const [key, n, offset] of [
+      ['position', 3, 0],
+      ['albedo', 3, 12],
+      ['kind', 1, 24],
+    ]) {
+      const index = gl.getAttribLocation(program, key);
+      gl.enableVertexAttribArray(index);
+      gl.vertexAttribPointer(index, n, gl.FLOAT, false, 28, offset);
+    }
+    return { vao, buffer: buf };
   }
+  const moving = vertexStream(),
+    environment = vertexStream();
   gl.enable(gl.DEPTH_TEST);
   // The forest and barriers never move. Bake an orthographic shadow map once per bend.
   const depth = gl.createProgram(),
@@ -202,6 +246,11 @@ function driverScene(canvas, road) {
   }
   // Short symmetric smoothing for the visual lane, never for the distance calculation.
   function centre(s) {
+    if (s < 0) {
+      const a = road.at(0),
+        b = road.at(5);
+      return [a[0] - anchor[0] + ((b[0] - a[0]) * s) / 5, a[1] - anchor[1] + ((b[1] - a[1]) * s) / 5, 0];
+    }
     const a = road.at(s - 5),
       b = road.at(s - 2.5),
       c = road.at(s),
@@ -223,7 +272,7 @@ function driverScene(canvas, road) {
     const { r, p } = axes(s);
     return up(add(p, mul(r, x)), z);
   }
-  function build(c, cfg, result) {
+  function build(c) {
     anchor = road.at(c.start);
     reference = c.start;
     let seed = 132875;
@@ -232,7 +281,7 @@ function driverScene(canvas, road) {
       return seed / 4294967296;
     }
     const rand = (a, b) => a + (b - a) * random();
-    const start = Math.max(8, reference - 560),
+    const start = Math.max(-17, reference - 560),
       end = Math.min(road.length - 9, c.end + 195);
     const atlas = [];
     for (let s = start; s <= end; s += 4) atlas.push(centre(s));
@@ -341,6 +390,19 @@ function driverScene(canvas, road) {
       if (s % 9 < 3 || s > reference - 45) strip(-0.067, 0.067, 0.017, white);
       if (s % 9 === 0) strip(-0.1, 0.1, 0.032, gold, 4);
     }
+    // Thin guide across our lane marks the mapped start in this simulation.
+    const paint = color(0x58ffdf);
+    for (const end of [-0.27, 0.27]) {
+      const s = reference + end;
+      quad(
+        lane(s, -3.34, 0.028),
+        lane(s, -0.12, 0.028),
+        lane(s + 0.122, -0.12, 0.028),
+        lane(s + 0.122, -3.34, 0.028),
+        paint,
+        4,
+      );
+    }
     // Reflective chevrons point into the selected bend.
     for (let s = c.start + 12; s < c.end - 4; s += 13) {
       const edge = lane(s, side * 4.65, 0.01),
@@ -407,9 +469,234 @@ function driverScene(canvas, road) {
     cacheShadow([x0 + 88, y0 + 88, 1 / (x1 - x0 - 176), 1 / (y1 - y0 - 176)]);
   }
 
-  function show(c, cfg, now, result) {
+  // Local x = across the road, y = forward. The car's centre is the chainage
+  // marker, as it is on the map. Rotate the tyres by distance, not frame count.
+  function vehicle(s, bus, braking) {
+    const { f, r } = axes(s);
+    const origin = lane(s, -1.65);
+    const point = (x, y, z) => [origin[0] + x * r[0] + y * f[0], origin[1] + x * r[1] + y * f[1], z];
+    const paint = color(0xe5f2f2),
+      trim = color(0x161f29),
+      glass = color(0x1d3040),
+      chrome = color(0xc1d1d7),
+      lamp = color(braking ? 0xff2912 : 0x8b161d),
+      rubber = color(0x12151a),
+      bright = color(0xffc192);
+    const box = (x, y, z, w, d, h, ink, k = 6) => {
+      const p = (a, b) => point(x + (a * w) / 2, y + (b * d) / 2, z - h / 2);
+      const [a, b, c, d1] = [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)];
+      for (const [u, v] of [
+        [a, b],
+        [b, c],
+        [c, d1],
+        [d1, a],
+      ])
+        wall(u, v, h, ink, k);
+      quad(up(a, h), up(b, h), up(c, h), up(d1, h), ink, k);
+      quad(a, b, c, d1, ink, k);
+    };
+    // The body is lofted between chamfered horizontal cross sections.
+    const ring = (z, w, back, front, chamfer = 0.14) => {
+      const a = w - chamfer,
+        b = back + chamfer,
+        c = front - chamfer;
+      return [
+        [-a, back],
+        [a, back],
+        [w, b],
+        [w, c],
+        [a, front],
+        [-a, front],
+        [-w, c],
+        [-w, b],
+      ].map(([x, y]) => point(x, y, z));
+    };
+    function band(a, b, col, k = 6) {
+      for (let i = 0; i < a.length; i++) {
+        const j = (i + 1) % a.length;
+        quad(a[i], a[j], b[j], b[i], col, k);
+      }
+    }
+    function cap(v, col, k = 6) {
+      for (let i = 1; i < v.length - 1; i++) triangle(v[0], v[i], v[i + 1], col, k);
+    }
+    const tyreRadius = bus ? 0.45 : 0.335;
+    const spin = s / tyreRadius;
+    function wheel(x, y, side) {
+      const rim = (a, d, depth) => point(x + side * depth, y + Math.sin(a) * d, tyreRadius + Math.cos(a) * d);
+      const R = tyreRadius;
+      const hub = rim(0, 0, 0.125);
+      for (let i = 0; i < 24; i++) {
+        const a = spin + (tau * i) / 24,
+          b = a + tau / 24;
+        quad(rim(a, R, -0.125), rim(b, R, -0.125), rim(b, R, 0.075), rim(a, R, 0.075), rubber, 6);
+        quad(rim(a, R, 0.075), rim(b, R, 0.075), rim(b, R * 0.93, 0.117), rim(a, R * 0.93, 0.117), trim, 6);
+        quad(
+          rim(a, 0.93 * R, 0.117),
+          rim(b, 0.93 * R, 0.117),
+          rim(b, 0.69 * R, 0.12),
+          rim(a, 0.69 * R, 0.12),
+          rubber,
+          6,
+        );
+        quad(
+          rim(a, 0.69 * R, 0.12),
+          rim(b, 0.69 * R, 0.12),
+          rim(b, 0.62 * R, 0.13),
+          rim(a, 0.62 * R, 0.13),
+          chrome,
+          6,
+        );
+        triangle(rim(a, 0.62 * R, 0.13), rim(b, 0.62 * R, 0.13), hub, i % 4 === 0 ? chrome : trim, 6);
+        triangle(rim(a, R * 0.2, 0.14), rim(b, R * 0.2, 0.14), rim(0, 0, 0.14), chrome, 6);
+        triangle(rim(a, R, -0.125), rim(b, R, -0.125), rim(0, 0, -0.125), rubber, 6);
+      }
+    }
+    if (bus) {
+      const yellow = color(0xf3af37);
+      box(0, 0, 1.92, 2.37, 9, 3, paint);
+      box(0, 0, 3.48, 2.03, 8.68, 0.12, paint);
+      box(0, 0.74, 3.59, 1.59, 2.8, 0.2, chrome);
+      box(0, 0, 2.39, 2.4, 9.03, 1.27, glass, 7);
+      box(0, 0, 1.48, 2.4, 9.04, 0.43, yellow);
+      box(0, 0, 0.58, 2.38, 9.05, 0.32, trim);
+      box(0, -4.54, 1.05, 0.52, 0.03, 0.16, yellow);
+      for (const side of [-1, 1]) {
+        for (let j = 0; j < 8; j++) box(side * 1.208, -4.0 + j * 1.14, 2.4, 0.03, 0.073, 1.28, trim);
+        for (const y of [-2.8, 2.85]) wheel(side * 1.09, y, side);
+        box(side * 0.97, -4.529, 1.02, 0.24, 0.045, 0.46, trim);
+        box(side * 0.97, -4.56, 1.09, 0.18, 0.035, 0.24, lamp, 4);
+        box(side * 1.13, -4.51, 2.39, 0.17, 0.08, 1.32, paint);
+        box(side * 1.32, 4.42, 2.5, 0.17, 0.21, 0.45, trim);
+      }
+      box(0, -4.52, 3.17, 0.48, 0.06, 0.095, lamp, 4);
+      return;
+    }
+    const lower = ring(0.19, 0.824, -1.94, 1.97);
+    const bumper = ring(0.36, 0.9, -2.065, 2.057);
+    const shoulder = ring(0.73, 0.925, -2.06, 2.062, 0.184);
+    const belt = ring(0.94, 0.874, -1.968, 1.82, 0.163);
+    cap(lower, trim);
+    band(lower, bumper, trim);
+    band(bumper, shoulder, paint);
+    band(shoulder, belt, paint);
+    cap(belt, paint);
+    const sill = ring(0.946, 0.863, -1.966, 1.033, 0.133);
+    const roof = ring(1.485, 0.686, -1.54, 0.382, 0.124);
+    const top = ring(1.569, 0.656, -1.49, 0.338, 0.13);
+    band(sill, roof, glass, 7);
+    band(roof, top, trim);
+    cap(top, trim);
+    // Panoramic roof, rear spoiler and the high stop lamp.
+    box(0, -0.6, 1.572, 1.08, 1.45, 0.009, glass, 7);
+    box(0, -1.552, 1.514, 1.41, 0.24, 0.066, trim);
+    box(0, -1.681, 1.506, 0.52, 0.022, 0.03, lamp, 4);
+    box(0, -1.965, 0.949, 1.51, 0.049, 0.056, trim);
+    box(0, -2.063, 0.727, 1.523, 0.032, 0.129, trim);
+    box(0, -2.094, 0.772, 1.475, 0.015, 0.024, lamp, 4);
+    box(0, -2.084, 0.35, 1.53, 0.036, 0.07, trim);
+    box(0, -2.082, 0.529, 0.536, 0.028, 0.145, trim);
+    box(0, -2.104, 0.529, 0.5, 0.022, 0.117, color(0xfbfbec));
+    box(-0.223, -2.116, 0.529, 0.048, 0.007, 0.117, color(0x275fa1));
+    for (let i = 0; i < 10; i++) {
+      const x = -0.158 + i * 0.036 + (i >= 2 ? 0.017 : 0) + (i >= 6 ? 0.016 : 0);
+      box(x, -2.119, 0.529, 0.018, 0.013, 0.054, trim);
+    }
+    box(0, -2.113, 0.72, 0.114, 0.03, 0.038, chrome);
+    box(0, -2.119, 0.745, 0.046, 0.025, 0.025, chrome);
+    for (const side of [-1, 1]) {
+      for (const y of [-1.31, 1.34]) wheel(side * 0.825, y, side);
+      box(side * 0.63, -2.09, 0.767, 0.303, 0.039, 0.115, lamp, 4);
+      box(side * 0.724, -2.095, 0.703, 0.113, 0.026, 0.091, lamp, 4);
+      if (braking) box(side * 0.63, -2.114, 0.779, 0.246, 0.013, 0.034, bright, 4);
+      box(side * 0.65, -2.11, 0.393, 0.196, 0.038, 0.036, lamp, 4);
+      box(side * 0.488, -2.045, 0.243, 0.236, 0.081, 0.075, chrome);
+      box(side * 0.488, -2.094, 0.243, 0.219, 0.031, 0.055, rubber);
+      box(side * 0.917, 0.703, 1.036, 0.26, 0.145, 0.1, trim);
+      box(side * 0.983, 0.692, 1.085, 0.188, 0.142, 0.079, paint);
+      box(side * 0.984, 0.611, 1.066, 0.137, 0.016, 0.063, glass, 7);
+      box(side * 0.921, -0.039, 0.28, 0.045, 1.86, 0.107, trim);
+      box(side * 0.893, -0.832, 0.883, 0.05, 0.168, 0.032, trim);
+      box(side * 0.893, 0.128, 0.883, 0.05, 0.168, 0.032, trim);
+      for (const [y, b, w] of [
+        [-1.817, -1.416, 0.105],
+        [-1.195, -1.11, 0.067],
+        [-0.303, -0.355, 0.105],
+        [0.905, 0.257, 0.057],
+      ]) {
+        const a = (shift, z) => point(side * (z ? 0.691 : 0.866), (z ? b : y) + shift, z ? 1.491 : 0.949);
+        quad(a(-w / 2, 0), a(w / 2, 0), a(w / 2, 1), a(-w / 2, 1), trim, 6);
+      }
+      box(side * 0.602, -0.585, 1.608, 0.047, 1.59, 0.047, chrome);
+      for (const y of [-1.28, 0.12]) box(side * 0.602, y, 1.588, 0.052, 0.155, 0.05, trim);
+      // Rear lamps wrap around the chamfer of the tailgate.
+      const a = point(side * 0.741, -2.068, 0.723),
+        b = point(side * 0.931, -1.881, 0.723);
+      quad(a, b, point(side * 0.912, -1.846, 0.824), point(side * 0.73, -2.019, 0.824), lamp, 4);
+      box(side * 0.669, 2.042, 0.72, 0.32, 0.089, 0.096, color(0xffebba), 4);
+    }
+  }
+
+  // An illustrative roadside panel near the entry, independent of the
+  // in-vehicle alert distance. No number is drawn without a valid estimate.
+  function board(c, result) {
+    const at = c.start - Math.min(27, c.approach * 0.55);
+    const { f, r } = axes(at - 1);
+    const base = lane(at, -4.7);
+    const p = (x, z, d = 0) => up(add(add(base, mul(r, x)), mul(f, -d)), z);
+    const yellow = color(0xffce40),
+      black = color(0x10191b);
+    for (const side of [-1, 1]) post(p(0.77 * side, 0), 2.2, 0.052, color(0x99aaab));
+    const rect = (x, z, w, h, col, d = 0.031) =>
+      quad(p(x, z, d), p(x + w, z, d), p(x + w, z + h, d), p(x, z + h, d), col, 4);
+    rect(-1.17, 1.472, 2.34, 1.51, yellow, 0);
+    rect(-1.122, 1.518, 2.244, 1.417, black, 0.012);
+    const turn = c.direction === 'Right' ? 1 : -1;
+    function line(a, b) {
+      const dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        k = 0.063 / Math.hypot(dx, dz);
+      const v = ([x, z], side) =>
+        p((result.ok ? -0.619 : 0) + turn * (x + side * dz * k), 2.17 + z - side * dx * k, 0.029);
+      quad(v(a, -1), v(a, 1), v(b, 1), v(b, -1), yellow, 4);
+    }
+    line([-0.28, -0.37], [-0.28, 0.229]);
+    line([-0.34, 0.18], [0.31, 0.18]);
+    line([0.034, 0.42], [0.31, 0.142]);
+    line([0.032, -0.056], [0.31, 0.222]);
+    if (!result.ok) return;
+    const segments = [
+      [0, 1],
+      [0.49, 0.5],
+      [0.49, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0.5],
+      [0, 0.5],
+    ];
+    const mask = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
+    const digits = String(result.target),
+      scale = digits.length > 2 ? 0.65 : 1;
+    for (let i = 0; i < digits.length; i++) {
+      const start = 0.53 + (i - digits.length / 2) * 0.685 * scale;
+      for (let j = 0; j < 7; j++) {
+        if (!(mask[+digits[i]] & (1 << j))) continue;
+        const [x, y] = segments[j],
+          horiz = j % 3 === 0;
+        rect(
+          start + x * scale,
+          2.225 + (y - 0.55) * scale,
+          (horiz ? 0.588 : 0.098) * scale,
+          (horiz ? 0.098 : 0.51) * scale,
+          yellow,
+        );
+      }
+    }
+  }
+
+  function show(c, cfg, now, result, view = 'chase') {
     if (key !== c.id) {
-      build(c, cfg, result);
+      build(c);
       key = c.id;
     }
     const scale = Math.min(1.65, window.devicePixelRatio || 1);
@@ -423,19 +710,59 @@ function driverScene(canvas, road) {
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.63, 0.72, 0.76, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const s = reference - now.distance,
-      v = cfg.vehicle === 'car' ? 1.48 : 2.48;
-    const eye = lane(s, -1.55, v),
-      dir = unit(add(lane(s + 10, -1.55, v - 1.03), mul(eye, -1)));
+
+    const s = reference - now.distance;
+    const bus = cfg.vehicle === 'bus';
+    const height = bus ? 2.48 : 1.48;
+    const chase = view !== 'driver';
+    const wide = w / h > 1.16;
+    const { f, r } = axes(s);
+    const position = lane(s, -1.65);
+    // Look down the road from a damped tangent. Keep the camera clear of the
+    // scenery and the whole vehicle visible above the playback controls.
+    const back = bus ? 14.8 : 8.3;
+    const camera = axes(s - 3.5);
+    const tangent = unit(mix(f, camera.f, 0.65));
+    const lateral = wide ? (bus ? 1.45 : 1.84) : 0.77;
+    const above = view === 'above';
+    const eye = above
+      ? up(add(add(position, mul(tangent, -15)), mul(r, wide ? 9 : 3)), 28)
+      : chase
+        ? up(add(add(position, mul(tangent, -back)), mul(r, lateral)), bus ? 6.64 : 4.12)
+        : lane(s, -1.65, height);
+    const focus = above
+      ? lane(s + 4, -0.45, 0)
+      : chase
+        ? lane(s + (bus ? 2.9 : 1.8), -1.59, bus ? 1.23 : 0.61)
+        : lane(s + 10, -1.65, height - 1.03);
+    const dir = unit(add(focus, mul(eye, -1)));
     const right = unit([dir[1], -dir[0], 0]);
     gl.uniform3fv(loc.eye, eye);
     gl.uniform3fv(loc.right, right);
     gl.uniform3fv(loc.fwd, dir);
-    const focal = Math.min(1.88, (1.54 * w) / h);
+    const focal = above
+      ? Math.min(1.58, (1.95 * w) / h)
+      : chase
+        ? Math.min(bus ? 1.45 : 1.82, (1.91 * w) / h)
+        : Math.min(1.88, (1.65 * w) / h);
     gl.uniform2f(loc.lens, (focal * h) / w, focal);
     gl.uniform1f(loc.wet, cfg.surface === 'dry' ? 0 : 1);
-    gl.uniform1f(loc.haze, 0.0025 + 1.32 / cfg.sight);
+    gl.uniform1f(loc.haze, 0.002 + 1.02 / cfg.sight);
+    const braking =
+      now.phase === 'brake' || (now.phase === 'entry' && result.excess > 0 && now.speed < cfg.speed);
+    gl.uniform4f(loc.car, position[0], position[1], f[0], f[1]);
+    gl.uniform2f(loc.carHalf, chase ? (bus ? 1.16 : 0.87) : 0, bus ? 4.5 : 2.05);
+    gl.uniform1f(loc.tail, braking ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, count);
+    if (chase) vehicle(s, bus, braking);
+    board(c, result);
+    gl.bindVertexArray(moving.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, moving.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, verts.length / 7);
+    verts.length = 0;
+    gl.bindVertexArray(environment.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, environment.buffer);
   }
   return { show };
 }
